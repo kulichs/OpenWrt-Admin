@@ -3,6 +3,7 @@
 # na GitHubu (zrcadlo) bezi automaticky.
 # Domaci Gitea: kdyz kontejner ulohy nezna jmeno serveru Gitey, nastav v repu promennou HOSTS_ENTRY
 # (Nastaveni -> Akce -> Promenne), napr. "192.168.1.10 gitea.doma" – zapise se do /etc/hosts. Na GitHubu neni.
+# Python z uv (ne actions/setup-python): jeho sestaveni bezi i na starsich CPU (bez x86-64-v2/v3).
 name: tests
 
 on:
@@ -19,10 +20,10 @@ jobs:
           HOSTS_ENTRY: ${{ vars.HOSTS_ENTRY }}
         run: echo "$HOSTS_ENTRY" >> /etc/hosts
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"     # jako image doplnku (python:3.12-alpine)
-      - name: Instalace
-        run: pip install -r requirements-dev.txt
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e  # v10.3.2
+      - name: Instalace (Python 3.12 jako image doplnku)
+        run: |
+          uv venv .venv --python 3.12 --managed-python
+          VIRTUAL_ENV=.venv uv pip install -r requirements-dev.txt
       - name: Testy
-        run: python -m pytest
+        run: .venv/bin/python -m pytest

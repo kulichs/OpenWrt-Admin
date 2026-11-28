@@ -26,4 +26,6 @@ Nová funkce = nový test. Formulář s `hx-post` na stránkách v `test_injecti
 **CI:** `.github/workflows/tests.yml` (GitHub i Gitea Actions). Na vlastní Gitee, kde kontejner úlohy nezná jméno
 serveru Gitey (`Could not resolve host` v `actions/checkout`), nastav v repu proměnnou **`HOSTS_ENTRY`**
 (Nastavení → Akce → Proměnné), např. `192.168.1.10 gitea.doma` – workflow ji před checkoutem zapíše do `/etc/hosts`.
+Python 3.12 dodává **uv** (`astral-sh/setup-uv`, `--managed-python`), ne `actions/setup-python`: jeho sestavení
+nevyžadují novější instrukční sadu CPU (`CPU ISA level is lower than required` na starším stroji s runnerem).
 
