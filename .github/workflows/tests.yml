@@ -1,6 +1,8 @@
 # Testy po kazdem pushi a pull requestu.
-# Gitea Actions ctou .github/workflows, kdyz neexistuje .gitea/workflows (potreba zapnute Actions + act_runner);
+# Gitea Actions ctou .github/workflows, kdyz neexistuje .gitea/workflows (potreba zapnute Actions + runner);
 # na GitHubu (zrcadlo) bezi automaticky.
+# Domaci Gitea: kdyz kontejner ulohy nezna jmeno serveru Gitey, nastav v repu promennou HOSTS_ENTRY
+# (Nastaveni -> Akce -> Promenne), napr. "192.168.1.10 gitea.doma" – zapise se do /etc/hosts. Na GitHubu neni.
 name: tests
 
 on:
@@ -11,6 +13,11 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
+      - name: Jmeno serveru Gitey (jen kdyz je nastavena promenna HOSTS_ENTRY)
+        if: ${{ vars.HOSTS_ENTRY != '' }}
+        env:
+          HOSTS_ENTRY: ${{ vars.HOSTS_ENTRY }}
+        run: echo "$HOSTS_ENTRY" >> /etc/hosts
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

@@ -22,3 +22,8 @@ Testy běží nad **demo režimem** a nic nespouští na routeru ani AP. Skripty
 | `test_consistency.py` | překlady cs/en, volby `config.yaml` × schéma × překlady × DOCS, verze v CHANGELOGu |
 
 Nová funkce = nový test. Formulář s `hx-post` na stránkách v `test_injection.PAGES` se fuzzuje automaticky.
+
+**CI:** `.github/workflows/tests.yml` (GitHub i Gitea Actions). Na vlastní Gitee, kde kontejner úlohy nezná jméno
+serveru Gitey (`Could not resolve host` v `actions/checkout`), nastav v repu proměnnou **`HOSTS_ENTRY`**
+(Nastavení → Akce → Proměnné), např. `192.168.1.10 gitea.doma` – workflow ji před checkoutem zapíše do `/etc/hosts`.
+
