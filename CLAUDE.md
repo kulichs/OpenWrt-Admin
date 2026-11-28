@@ -239,7 +239,7 @@ openwrt_admin/
   z `store.vl` (HOST / host). `SsidChange.network` = přesun SSID. Demo: změny Wi-Fi jdou do `demo_ap_cmds` a `uci_sim(..., "wireless")`.
 - **Historie klientů (`app/history.py`):** SQLite `/data/client_history.sqlite`, tabulka `seg` (úsek = MAC na AP+ifname).
   `observe()` po každém `poll()` (v threadu): začátek = teď − `connected`; úsek pokračuje, jen když je stejné AP+ifname a
-  začátek ≤ `last` + SLACK, jinak se zavře a založí nový (pozná A→B→A mezi čteními). Úseky AP, které neodpovědělo,
+  začátek ≤ `start` úseku + SLACK (10 s), jinak se zavře a založí nový (pozná A→B→A mezi čteními). Úseky AP, které neodpovědělo,
   se nezavírají; na ose končí po STALE (600 s) bez čtení. Přechod = další úsek do ROAM_GAP (90 s), skákání = návrat
   do PINGPONG (600 s). Demo: `:memory:` + `demo_fill` (24 h, poslední úsek = AP/pásmo z dema). Chyba DB nesmí shodit poll.
 - **Role (`identify` v main):** jen uživatelské jméno (`X-Remote-User-Name`) nebo ID (`X-Remote-User-Id`), nikdy zobrazované
@@ -258,3 +258,6 @@ openwrt_admin/
   (řádek odmítne celý → aplikace se nepřihlásí). Omezení podle IP = `command="/etc/dropbear/owadmin-gate.sh"` (+ no-port-forwarding,
   no-agent-forwarding, no-X11-forwarding, no-pty); dropbear v `command="…"` neodstraňuje `\"` → skript, ne inline. Uvnitř skriptu
   `exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"` – příkazy aplikace musí projít beze změny (víceřádkové, návratový kód).
+- **Testy (`tests/`, pytest):** před každým zápisem `/home/claude/work/.venv/bin/python -m pytest` z kořene repa – vše zelené.
+  Nová funkce = nový test do `tests/` (+ řádek do `tests/README.md`). Nová stránka s formuláři → přidat do
+  `test_injection.PAGES` (fuzz proti injekci), nová stránka → `test_smoke.PAGES`. CI: `.github/workflows/tests.yml`.

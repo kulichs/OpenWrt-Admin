@@ -16,7 +16,7 @@ Full documentation: [openwrt_admin/DOCS.md](openwrt_admin/DOCS.md) (also shown i
 
 About the project, with screenshots (blog, in Czech): [OpenWrt-Admin – správa domácí OpenWrt sítě z Home Assistantu](https://tadyk.info/openwrt-admin-sprava-domaci-openwrt-site-z-home-assistantu.html).
 
-Developers: [CONTRIBUTING.md](CONTRIBUTING.md) (Czech) and project rules in [CLAUDE.md](CLAUDE.md).
+Developers: [CONTRIBUTING.md](CONTRIBUTING.md) (Czech) and project rules in [CLAUDE.md](CLAUDE.md). Tests: `pip install -r requirements-dev.txt && python -m pytest` (demo only, nothing touches devices; see [tests/README.md](tests/README.md)), run after every push by `.github/workflows/tests.yml`.
 
 **License:** [MIT](LICENSE) – free to use, modify and share, keep the copyright notice. Bundled htmx is 0BSD.
 
@@ -36,7 +36,7 @@ Celá dokumentace: [openwrt_admin/DOCS.md](openwrt_admin/DOCS.md) (v HA i na kar
 
 O projektu se screenshoty na blogu: [OpenWrt-Admin – správa domácí OpenWrt sítě z Home Assistantu](https://tadyk.info/openwrt-admin-sprava-domaci-openwrt-site-z-home-assistantu.html).
 
-Pro vývojáře: [CONTRIBUTING.md](CONTRIBUTING.md) a pravidla projektu v [CLAUDE.md](CLAUDE.md).
+Pro vývojáře: [CONTRIBUTING.md](CONTRIBUTING.md) a pravidla projektu v [CLAUDE.md](CLAUDE.md). Testy: `pip install -r requirements-dev.txt && python -m pytest` (jen demo, na zařízení nesahají; viz [tests/README.md](tests/README.md)), po každém pushi je spustí `.github/workflows/tests.yml`.
 
 **Licence:** [MIT](LICENSE) – volně k použití, úpravám i šíření, stačí zachovat uvedení autora. Přibalené htmx má licenci 0BSD.
 

@@ -2,7 +2,7 @@
 
 Uklada se po USECICH: klient (MAC) byl na AP / rozhrani (SSID + pasmo) od-do, se signalem (prvni, posledni, min, max).
 Zacatek useku se pocita z `connected_time` (ted - pripojeno), takze je presny i pri cteni jednou za 30 s; kdyz se
-`connected_time` mezi ctenimi vynuluje (A -> B -> A), vznikne novy usek. Klienti na AP, ktere se zrovna nepodarilo
+`connected_time` mezi ctenimi vynuluje (A -> B -> A), vznikne novy usek. Uzavreny-znovu-otevreny klient se pozna i do par sekund (zacatek pripojeni se porovnava se zacatkem useku). Klienti na AP, ktere se zrovna nepodarilo
 precist, se neukoncuji. Starsi useky nez `days` se jednou denne mazou.
 
 Z useku se pocita casova osa, prechody (roaming: dalsi usek na jinem AP do ROAM_GAP s), zmeny pasma na stejnem AP,
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROAM_GAP = 90        # s – dalsi usek do teto doby = prechod (ne odpojeni)
 PINGPONG = 600       # s – navrat na puvodni AP do teto doby = skakani
-SLACK = 45           # s – tolerance pri navazovani na otevreny usek
+SLACK = 10           # s – tolerance zacatku (ted - connected kolisa o par s) pri navazovani na otevreny usek
 STALE = 600          # s – otevreny usek bez cteni dele nez toto se na ose konci poslednim ctenim (AP offline)
 
 SCHEMA = """
@@ -66,7 +66,7 @@ class History:
                     continue
                 began = now - float(c["connected"]) if c.get("connected") is not None else None
                 same = c["ap"] == ap and (c.get("ifname") or "") == (ifname or "")
-                if same and (began is None or began <= last + SLACK):
+                if same and (began is None or began <= start + SLACK):   # porad stejne pripojeni (ne nove)
                     sig = c.get("signal")
                     self.db.execute(
                         "UPDATE seg SET last=?, sig_last=COALESCE(?, sig_last), sig_min=MIN(COALESCE(sig_min, ?), COALESCE(?, sig_min)),"

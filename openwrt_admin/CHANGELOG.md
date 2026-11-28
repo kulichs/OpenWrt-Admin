@@ -2,6 +2,15 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.32.4
+- **Fix – client history:** a client that disconnected and reconnected within ~45 s of the previous read was kept as one session (the start of the connection was compared with the last read instead of the start of the session). Now a reconnect is recognised even within a few seconds. Found by the new tests.
+- **Automated tests in the repository** (`tests/`, pytest, ~30 s, `requirements-dev.txt`): all pages in cs/en, roles / CSRF / Ingress / backup download, **fuzzing of every form against command injection** (a value may reach an OpenWrt command only inside `'…'`; 109 forms, checked that it catches a broken quote), stale-preview check and the key-limit script in a shell with a fake `uci`, the Settings key-limit commands as copied, SSH host key change (no command reaches the server), client history, safety net, Markdown, i18n / config / docs consistency. Everything runs on the demo, nothing touches devices.
+- **CI:** `.github/workflows/tests.yml` runs the tests after every push (GitHub; Gitea Actions when enabled with a runner).
+---
+- **Oprava – historie klientů:** klient, který se odpojil a znovu připojil do ~45 s od předchozího čtení, zůstal jako jeden úsek (začátek připojení se porovnával s posledním čtením místo se začátkem úseku). Teď se nové připojení pozná i do pár sekund. Našly to nové testy.
+- **Automatické testy v repozitáři** (`tests/`, pytest, ~30 s, `requirements-dev.txt`): všechny stránky cs/en, role / CSRF / Ingress / stažení zálohy, **fuzz všech formulářů proti injekci příkazů** (hodnota se do příkazu pro OpenWrt smí dostat jen v `'…'`; 109 formulářů, ověřeno, že rozbitou uvozovku chytí), kontrola zastaralého náhledu a skript omezení klíče v shellu s falešným `uci`, příkazy z Nastavení → Omezení klíče tak, jak se zkopírují, změna klíče SSH zařízení (na server nedojde žádný příkaz), historie klientů, pojistka, Markdown, konzistence překladů / konfigurace / dokumentace. Vše běží nad demem, na zařízení nesahá.
+- **CI:** `.github/workflows/tests.yml` spustí testy po každém pushi (GitHub; Gitea Actions, pokud jsou zapnuté a mají runner).
+
 ## 0.32.3
 - **Fix of a wrong tip in 0.32.2:** the DOCS suggested `from="<HA IP>"` in front of the app key in `authorized_keys`. **OpenWrt's dropbear does not support `from=`** and rejects the whole line – the app would no longer log in. If you added it, remove it: `sed -i 's#^from="[^"]*" ##' /etc/dropbear/authorized_keys`.
 - **Settings → Limit the app key by IP:** for every device the address the app connects from (`$SSH_CLIENT`, can be several – HA reaches networks from different interfaces), whether the key is limited, a suggested list of allowed addresses and the commands to run on each device: a small script `/etc/dropbear/owadmin-gate.sh` via `command="…"` lets the key in only from the listed addresses (others are logged and refused), plus `no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty`; `/etc/dropbear/` goes to `/etc/sysupgrade.conf`. Undo command included.

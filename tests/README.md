@@ -1,0 +1,24 @@
+# Testy
+
+Spuštění (z kořene repozitáře):
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+Testy běží nad **demo režimem** a nic nespouští na routeru ani AP. Skripty pro OpenWrt se zkoušejí v `sh` s falešným `uci`, SSH proti falešnému serveru na `127.0.0.1`.
+
+| Soubor | Co hlídá |
+|---|---|
+| `test_smoke.py` | všechny stránky česky i anglicky (200, bez chyby šablony) |
+| `test_roles.py` | role (jen uživatelské jméno / ID, admini HA při prázdných seznamech), CSRF, Ingress, stažení zálohy |
+| `test_injection.py` | fuzz všech formulářů: hodnota z formuláře se do příkazu dostane jen v `'…'` |
+| `test_shell.py` | kontrola zastaralého náhledu (`STALE`), skript omezení klíče propustí příkazy aplikace beze změny |
+| `test_key_limit_page.py` | příkazy z Nastavení → Omezení klíče: instalace, opakování, zrušení |
+| `test_hostkeys.py` | změněný klíč SSH zařízení → žádný příkaz neodejde; přijetí jen s plným přístupem |
+| `test_history.py` | historie klientů: úseky, přechody, skákání, AP offline, restart |
+| `test_misc.py` | Markdown v upozorněních, druhá změna během pojistky |
+| `test_consistency.py` | překlady cs/en, volby `config.yaml` × schéma × překlady × DOCS, verze v CHANGELOGu |
+
+Nová funkce = nový test. Formulář s `hx-post` na stránkách v `test_injection.PAGES` se fuzzuje automaticky.

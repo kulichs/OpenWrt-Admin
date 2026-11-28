@@ -1,0 +1,5 @@
+# testy (pytest) – aplikace samotna ma zavislosti v openwrt_admin/requirements.txt
+-r openwrt_admin/requirements.txt
+pytest==9.2.0
+httpx==0.28.1
+PyYAML==6.0.4

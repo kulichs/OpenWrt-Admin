@@ -1,0 +1,21 @@
+# Testy po kazdem pushi a pull requestu.
+# Gitea Actions ctou .github/workflows, kdyz neexistuje .gitea/workflows (potreba zapnute Actions + act_runner);
+# na GitHubu (zrcadlo) bezi automaticky.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"     # jako image doplnku (python:3.12-alpine)
+      - name: Instalace
+        run: pip install -r requirements-dev.txt
+      - name: Testy
+        run: python -m pytest

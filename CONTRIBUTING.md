@@ -23,9 +23,9 @@ sekund, údržba (aktualizace, zálohy) běží zvlášť jednou za 10 min. Podr
 - Virtuální prostředí:
   ```sh
   python3 -m venv .venv
-  .venv/bin/pip install -r openwrt_admin/requirements.txt httpx pyyaml playwright
+  .venv/bin/pip install -r requirements-dev.txt
   ```
-  (`httpx` pro `TestClient`, `pyyaml` pro kontrolu `config.yaml`, `playwright` jen na screenshoty.)
+  (`requirements-dev.txt` = závislosti aplikace + `pytest`, `httpx` pro `TestClient`, `pyyaml`; `playwright` doinstaluj jen na screenshoty.)
 - Pro simulaci switche: `snmpd` a `snmpwalk` (balíky `snmpd`, `snmp`).
 
 ## 3. Spuštění v demo režimu
@@ -48,7 +48,12 @@ Mimo Ingress aplikace pouští jen požadavky z lokální adresy; uživatele nas
 
 ## 4. Ověření změny
 
-Automatická testovací sada v repozitáři **zatím není** (viz otevřené body níže). Před předáním změny:
+**Automatické testy:** `.venv/bin/python -m pytest` (z kořene repozitáře, ~30 s). Běží nad demem, nic nespouští
+na zařízeních; co který soubor hlídá, je v [`tests/README.md`](tests/README.md). Po každém pushi je spustí workflow
+`.github/workflows/tests.yml` (GitHub; Gitea Actions, pokud jsou zapnuté a je zaregistrovaný runner).
+**Nová funkce = nový test**; formuláře s `hx-post` se proti injekci příkazů fuzzují samy (`tests/test_injection.py`).
+
+Navíc ručně:
 
 1. **Syntaxe:** `python -m py_compile app/*.py`, `config.yaml` a `translations/*.yaml` se načtou přes `yaml.safe_load`.
 2. **Demo, všechny stránky v cs i en:** `/`, `/clients`, `/ssids`, `/map`, `/radios`, `/stats`, `/setup`, `/ap/<každé zařízení>`, `/api/stats`
@@ -84,22 +89,24 @@ V CHANGELOGu poctivě uveď, co běželo naostro a co jen v demu nebo simulaci.
 
 ## 6. Vydání verze
 
-1. `version` v `openwrt_admin/config.yaml` (SemVer).
-2. `CHANGELOG.md`: nová sekce `## X.Y.Z` nahoře – anglicky, `---`, česky.
-3. Dokumentace: `DOCS.md` (EN + CZ), případně `README.md`, `translations/*.yaml`, slovníky i18n.
-4. Commit a push:
+1. `python -m pytest` – všechno zelené.
+2. `version` v `openwrt_admin/config.yaml` (SemVer).
+3. `CHANGELOG.md`: nová sekce `## X.Y.Z` nahoře – anglicky, `---`, česky.
+4. Dokumentace: `DOCS.md` (EN + CZ), případně `README.md`, `translations/*.yaml`, slovníky i18n.
+5. Commit a push:
    ```sh
    git add -A
    git commit -m "X.Y.Z: co se zmenilo"
    git push
    ```
-5. V Home Assistantu `ha store reload` → u aplikace **Aktualizovat**.
+6. V Home Assistantu `ha store reload` → u aplikace **Aktualizovat**.
 
 ## 7. Otevřené body
 
-- Automatické testy (`tests/`, pytest): parsery na anonymizovaných výstupech, `wired.locate` na
-  skutečné topologii, smoke test všech stránek v demu (cs + en), kontrola shodných klíčů i18n.
-- Kontrola stylu (např. `ruff`) a jednoduché CI na Gitei.
+- Další testy: parsery na anonymizovaných výstupech ze skutečných zařízení, `wired.locate` na skutečné topologii,
+  testy v prohlížeči (Playwright) pro klikací části UI.
+- Kontrola stylu (např. `ruff`).
+- Rozdělit `app/main.py` (3 000+ řádků) na `store.py` a `routes/` – postupně, s testy.
 - Nápady a chyby: issues na GitHubu.
 
 ## 8. Licence
