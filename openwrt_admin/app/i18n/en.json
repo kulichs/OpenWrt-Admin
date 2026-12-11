@@ -1174,7 +1174,7 @@
   "px.from_nets": "From networks:",
   "px.status": "State",
   "px.dns": "DNS name",
-  "px.dns_title": "Add the name to the router's DNS (dnsmasq) pointing to the router's IP in the selected network",
+  "px.dns_title": "Make sure the name points to the router in its DNS (dnsmasq): add it, or redirect an existing record (the preview shows what changes)",
   "px.ws_title": "Pass WebSocket (Home Assistant, Portainer, Node-RED…)",
   "px.dns_missing": "The router does not know this name – add it on the DNS tab or tick “DNS name” when adding.",
   "px.net_missing": "This network no longer exists on the router – its clients only get in through other selected networks.",
@@ -1204,7 +1204,6 @@
   "px.err_loop": "The target is the router itself on port 80/443 – the proxy would call itself.",
   "px.warn_ip_net": "{ip} is not in any router network – nginx will reach it via the default route.",
   "px.warn_bare": "{name} has no domain – consider e.g. {name}.lan.",
-  "px.dns_exists": "The router already knows {name} – DNS is not changed (check that it points to the router).",
   "px.dns_unknown": "Could not load the router's DNS – the name is not added, add it on the DNS tab.",
   "px.do_add": "New service: {site} (from networks: {nets})",
   "px.do_edit": "Edit service: {site} (from networks: {nets})",
@@ -1218,5 +1217,12 @@
   "px.test_failed": "nginx -t rejected the configuration – reverted, nothing changed.",
   "px.not_running": "nginx is not running after reload – original file restored and nginx restarted, nothing saved.",
   "px.t_not_proxy": "another server answered (LuCI) – nginx does not know this name, the proxy configuration is not loaded",
-  "px.t_not_proxy_short": "not in nginx"
+  "px.t_not_proxy_short": "not in nginx",
+  "px.dns_ok": "The name points to the router in its DNS – traffic goes through the proxy.",
+  "px.dns_other_title": "The name points directly to this address in DNS, not to the router – the browser bypasses the proxy (e.g. ends up in NPM on the server).",
+  "px.dns_fix": "DNS → router",
+  "px.dns_add": "Add DNS",
+  "px.dns_lease": "The router knows {name} from DHCP (lease or reservation) and it points to that device – it cannot be redirected to the router. Use another name in the proxy.",
+  "px.dns_was_other": "{name} now points to {old} in DNS – outside the proxy (e.g. NPM on the server). After saving it points to the router ({ip}); the service at {old} is no longer reachable directly under this name.",
+  "px.do_dns_move": "DNS: {name} {old} → {ip} (router)"
 }

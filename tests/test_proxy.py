@@ -272,3 +272,51 @@ def test_ui_blocks_when_exposed(client, monkeypatch):
     assert "token" not in r.text
     r = preview(client, op="px_toggle", id="owa_px_0a1b2c3d", enable="0")   # vypnout ano
     assert "token" in r.text
+
+
+# ---------------------------------------------------------------- DNS jmeno sluzby -> router
+
+DM = {"dnsmasq": {"domain": "lan"}, "hosts": [{"name": "printer", "ip": "192.168.1.20", "dns": True}], "leases": [],
+      "cnames": [], "domains": [{"id": "cfg01", "name": "cops.doma", "ip": "192.168.1.5"},
+                                {"id": "cfg02", "name": "cops.doma", "ip": "192.168.1.6"},
+                                {"id": "cfg03", "name": "ok.doma", "ip": "192.168.1.1"}]}
+RIPS = {"192.168.1.1", "192.168.10.1"}
+
+
+def test_dns_state():
+    st = lambda n: proxy.dns_state(DM, n, RIPS)  # noqa: E731
+    assert st("ok.doma") == {"state": "router", "ips": ["192.168.1.1"]}
+    assert st("cops.doma") == {"state": "other", "ips": ["192.168.1.5", "192.168.1.6"]}
+    assert st("printer")["state"] == "lease" and st("new.doma")["state"] == "missing"
+    assert proxy.dns_state({}, "x.doma", RIPS)["state"] == "unknown"
+
+
+def test_dns_plan():
+    cmds, demo, ch = proxy.dns_plan(DM, "cops.doma", "192.168.1.1", RIPS)
+    assert cmds == ["uci set dhcp.cfg01.ip=192.168.1.1", "uci delete dhcp.cfg02"]   # prepsat, druhy zaznam smazat
+    assert [c[0] for c in ch] == ["px.do_dns_move", "px.do_dns_del"]
+    assert proxy.dns_plan(DM, "ok.doma", "192.168.1.1", RIPS) == ([], [], [])        # uz vede na router
+    cmds, _, ch = proxy.dns_plan(DM, "new.doma", "192.168.1.1", RIPS)
+    assert cmds[0] == "s=$(uci add dhcp domain)" and ch[0][0] == "px.do_dns"
+
+
+def test_ui_dns_redirect(client):
+    """Jmeno uz v DNS vede jinam (demo: nas.home -> 192.168.1.10): nahled ho presmeruje na router a jasne varuje."""
+    r = preview(client, op="px_add", name="nas.home", ip="192.168.1.10", port="5000", net="lan", dns="1")
+    body = text(r.text)
+    assert "nas.home 192.168.1.10 → 192.168.1.1" in body and "mimo proxy" in body and "uci set dhcp." in r.text
+    r = preview(client, op="px_add", name="nas.home", ip="192.168.1.10", port="5000", net="lan")   # bez DNS
+    assert "uci set dhcp." not in r.text
+    tok = r.text.split('name="token" value="')[1].split('"')[0]
+    client.post("/services/apply", headers=hdr(), data={"token": tok})
+    sid = next(s["id"] for s in main.store.px["sites"] if s["name"] == "nas.home")
+    page = client.get("/ap/Router/proxy/body", headers=hdr(htmx=False)).text
+    assert "→ 192.168.1.10" in page and '"op": "px_dns"' in page
+    r = preview(client, op="px_dns", id=sid)
+    tok = r.text.split('name="token" value="')[1].split('"')[0]
+    client.post("/services/apply", headers=hdr(), data={"token": tok})
+    main.store.dhcp = None
+    page = client.get("/ap/Router/proxy/body", headers=hdr(htmx=False)).text
+    assert "→ 192.168.1.10" not in page
+    client.post("/services/apply", headers=hdr(), data={"token": preview(client, op="px_del", id=sid).text
+                                                         .split('name="token" value="')[1].split('"')[0]})

@@ -2,6 +2,15 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.33.3
+- **Proxy – DNS names:** the DNS column showed ✔ whenever the router knew the name, even when the name pointed straight to the server (e.g. NPM there) and the browser bypassed the proxy. Now: ✔ only when the name points to the router; **→ <IP>** in red when it points elsewhere, with a **DNS → router** button; **DHCP** when the name comes from a lease/reservation (cannot be redirected); **?** with **Add DNS** when missing.
+- **"DNS name" when adding a service** now also redirects an existing record pointing elsewhere (further records with the same name are deleted, otherwise dnsmasq would return both addresses). The preview says clearly where the name pointed and that the old target is no longer reachable directly under it. Without the checkbox DNS is not touched.
+- Verified: unit tests of the DNS state and plan, demo (add with redirect, without DNS, the button, delete), all tests. Not yet run on the router.
+---
+- **Proxy – DNS jména:** sloupec DNS ukazoval ✔, kdykoli router jméno znal, i když vedlo přímo na server (třeba na NPM) a prohlížeč proxy obešel. Teď: ✔ jen když jméno vede na router; červeně **→ <IP>**, když vede jinam, s tlačítkem **DNS → router**; **DHCP**, když jméno pochází ze zápůjčky/rezervace (přesměrovat nejde); **?** s **Přidat DNS**, když chybí.
+- **„DNS jméno“ při přidání služby** teď přesměruje i existující záznam, který vede jinam (další záznamy se stejným jménem se smažou, jinak by dnsmasq vracel obě adresy). Náhled jasně řekne, kam jméno vedlo a že původní cíl pod ním přestane být dostupný přímo. Bez zaškrtnutí se DNS nemění.
+- Ověřeno: testy stavu a plánu DNS, demo (přidání s přesměrováním, bez DNS, tlačítko, smazání), všechny testy. Na routeru zatím neběželo.
+
 ## 0.33.2
 - **Fix – Proxy:** `could not build server_names_hash, you should increase server_names_hash_bucket_size: 32` with longer names (e.g. `cops.server.doma`) – on some routers nginx uses 32-byte buckets. The generated file now sets `server_names_hash_bucket_size` 64 (128 for names over 45 characters), but only when the main configuration or another `conf.d` file does not set it already (that would be "directive is duplicate").
 - **Fix – Proxy test:** OpenWrt's `wget` (uclient-fetch) cannot send its own `Host` header, so every name showed "no response". The test now sends the request with BusyBox `nc` to 127.0.0.1:80 (`wget` only as a fallback). Every proxied service adds the header `X-Owadmin-Proxy`, so an answer from LuCI (name not loaded in nginx) is reported as such instead of a false "responds".

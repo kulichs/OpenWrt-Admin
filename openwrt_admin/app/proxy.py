@@ -289,6 +289,40 @@ def dns_ip(model: dict, nets: list[str]) -> str:
     return ""
 
 
+def dns_state(dm: dict, name: str, rips: set[str]) -> dict:
+    """Kam jmeno v DNS routeru vede: router (proxy se pouzije) / other (primo jinam, napr. na NPM na serveru) /
+    lease (jmeno zna dnsmasq z DHCP nebo rezervace – IP routeru tam byt nemuze) / missing / unknown (DNS nenacteno)."""
+    if not dm.get("dnsmasq"):
+        return {"state": "unknown", "ips": []}
+    ips = [d["ip"] for d in dm.get("domains", []) if d["name"].lower() == name]
+    if ips:
+        return {"state": "router" if all(ip in rips for ip in ips) else "other",
+                "ips": [ip for ip in ips if ip not in rips] or ips}
+    if name in dnsmod.local_names(dm):
+        return {"state": "lease", "ips": []}
+    return {"state": "missing", "ips": []}
+
+
+def dns_plan(dm: dict, name: str, ip: str, rips: set[str]) -> tuple[list[str], list[dict], list[tuple[str, dict]]]:
+    """Zajistit, aby jmeno vedlo na router (ip): nove jmeno, nebo prepsat zaznam, ktery vede jinam (dalsi zaznamy
+    se stejnym jmenem smazat, jinak by dnsmasq vracel obe adresy). -> (uci prikazy, demo operace, [(klic textu, args)])."""
+    recs = [d for d in dm.get("domains", []) if d["name"].lower() == name]
+    if not recs:
+        return (dnsmod.domain_add_cmds(name, ip), [{"op": "dom_add", "name": name, "ip": ip}],
+                [("px.do_dns", {"name": name, "ip": ip})])
+    if all(d["ip"] in rips for d in recs):
+        return [], [], []
+    first, rest = recs[0], recs[1:]
+    cmds = dnsmod.domain_edit_cmds(first, name if first["name"] == name else first["name"], ip)
+    demo = [{"op": "dom_edit", "id": first["id"], "name": first["name"], "ip": ip}]
+    changes = [("px.do_dns_move", {"name": first["name"], "old": first["ip"], "ip": ip})]
+    for d in rest:
+        cmds += dnsmod.del_cmds(d["id"])
+        demo.append({"op": "dom_del", "id": d["id"]})
+        changes.append(("px.do_dns_del", {"name": d["name"], "ip": d["ip"]}))
+    return cmds, demo, changes
+
+
 def apply_sites(sites: list[dict], op: str, sid: str, d: dict | None = None, ws: bool = False,
                 enabled: bool = True) -> list[dict]:
     """Novy seznam sluzeb po zmene (pro vygenerovani souboru jeste pred zapisem)."""

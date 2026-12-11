@@ -1182,7 +1182,7 @@
   "px.from_nets": "Ze sítí:",
   "px.status": "Stav",
   "px.dns": "DNS jméno",
-  "px.dns_title": "Přidat jméno do DNS routeru (dnsmasq) s IP routeru ve vybrané síti",
+  "px.dns_title": "Zajistit, aby jméno v DNS routeru (dnsmasq) vedlo na router: přidat ho, nebo přesměrovat existující záznam (náhled ukáže, co se mění)",
   "px.ws_title": "Předávat WebSocket (Home Assistant, Portainer, Node-RED…)",
   "px.dns_missing": "Router toto jméno nezná – přidej ho na záložce DNS nebo zaškrtni „DNS jméno“ při přidání.",
   "px.net_missing": "Tato síť na routeru už není – klienti z ní projdou jen přes jiné vybrané sítě.",
@@ -1212,7 +1212,6 @@
   "px.err_loop": "Cíl je router sám na portu 80/443 – proxy by volala sama sebe.",
   "px.warn_ip_net": "{ip} není v žádné síti routeru – nginx k ní půjde přes výchozí cestu.",
   "px.warn_bare": "Jméno {name} je bez domény – zvaž např. {name}.lan.",
-  "px.dns_exists": "Router jméno {name} už zná – DNS se nemění (zkontroluj, že ukazuje na router).",
   "px.dns_unknown": "DNS routeru se nepodařilo načíst – jméno se nepřidá, přidej ho na záložce DNS.",
   "px.do_add": "Nová služba: {site} (ze sítí: {nets})",
   "px.do_edit": "Úprava služby: {site} (ze sítí: {nets})",
@@ -1226,5 +1225,12 @@
   "px.test_failed": "nginx -t konfiguraci odmítl – vráceno, nic se nezměnilo.",
   "px.not_running": "nginx po reloadu neběží – vrácen původní soubor a nginx restartován, nic se neuložilo.",
   "px.t_not_proxy": "odpověděl jiný server (LuCI) – nginx toto jméno nezná, konfigurace proxy se nenačetla",
-  "px.t_not_proxy_short": "není v nginx"
+  "px.t_not_proxy_short": "není v nginx",
+  "px.dns_ok": "Jméno v DNS routeru vede na router – provoz jde přes proxy.",
+  "px.dns_other_title": "Jméno v DNS vede přímo na tuto adresu, ne na router – prohlížeč proxy obejde (např. skončí v NPM na serveru).",
+  "px.dns_fix": "DNS → router",
+  "px.dns_add": "Přidat DNS",
+  "px.dns_lease": "Jméno {name} zná router z DHCP (zápůjčka nebo rezervace) a vede na to zařízení – na router ho přesměrovat nejde. Použij v proxy jiné jméno.",
+  "px.dns_was_other": "{name} teď v DNS vede na {old} – mimo proxy (např. NPM na serveru). Po uložení povede na router ({ip}); služba na {old} na tomto jméně přestane být dostupná přímo.",
+  "px.do_dns_move": "DNS: {name} {old} → {ip} (router)"
 }

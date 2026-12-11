@@ -62,7 +62,14 @@ apk add luci-nginx        # {{ t("px.howto_http") }}
         {% if s.ws %}<span class="tag" title="{{ t('px.ws_title') }}">ws</span>{% endif %}</td>
       <td class="mono small">{{ s.ip }}:{{ s.port }}</td>
       <td class="small">{% for n in s.nets %}<span class="tag {{ '' if n in px.nets else 'tag-warn' }}" title="{{ px.nets[n].net if n in px.nets else t('px.net_missing') }}">{{ n }}</span> {% endfor %}</td>
-      <td class="small">{% if s.name in known %}✔{% else %}<span class="tag tag-warn" title="{{ t('px.dns_missing') }}">?</span>{% endif %}</td>
+      {% set ds = dns[s.name] %}
+      <td class="small">{% if ds.state == "router" %}<span title="{{ t('px.dns_ok') }}">✔</span>
+        {% elif ds.state == "other" %}<span class="tag svc-failed" title="{{ t('px.dns_other_title') }}">→ {{ ds.ips | join(", ") }}</span>
+          {% if can_edit and not pre %}{{ pv({"op": "px_dns", "id": s.id}, t("px.dns_fix")) }}{% endif %}
+        {% elif ds.state == "lease" %}<span class="tag tag-warn" title="{{ t('px.dns_lease', name=s.name) }}">DHCP</span>
+        {% elif ds.state == "missing" %}<span class="tag tag-warn" title="{{ t('px.dns_missing') }}">?</span>
+          {% if can_edit and not pre %}{{ pv({"op": "px_dns", "id": s.id}, t("px.dns_add")) }}{% endif %}
+        {% else %}<span class="muted">–</span>{% endif %}</td>
       <td>{% if not s.valid %}<span class="tag svc-failed">{{ t("px.invalid") }}</span>
         {% elif not s.enabled %}<span class="tag svc-stopped">{{ t("px.off") }}</span>
         {% elif test and s.name in test.codes %}{% set c = test.codes[s.name] %}<span class="tag {{ 'svc-running' if c[:1] in ('2', '3') or c == '401' else 'svc-failed' }}">{{ t("px.t_none") if c == '000' else t("px.t_not_proxy_short") if c == '001' else c }}</span>

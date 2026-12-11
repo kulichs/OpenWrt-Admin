@@ -263,7 +263,7 @@ apk add luci-nginx          # or luci-ssl-nginx for LuCI over HTTPS (self-signed
 
 The tab shows whether nginx is installed and running, whether uhttpd still runs, and whether the main nginx configuration includes `conf.d/*.conf` (it does on OpenWrt with UCI, the default).
 
-**Services:** name, target IP and port, WebSocket on/off (Home Assistant, Portainer, Node-RED…), **access from networks** (tick e.g. `lan` and `host`; IoT can stay out) and optionally **DNS name** – a local name in dnsmasq pointing to the router's address in the first selected network. Edit, enable/disable, delete (also deletes the DNS name if it points to the router). **Test from the router** asks the router itself with a `Host` header for every name: responds / no response / nginx runs but the service does not (502) – read only, available to read-only users.
+**Services:** name, target IP and port, WebSocket on/off (Home Assistant, Portainer, Node-RED…), **access from networks** (tick e.g. `lan` and `host`; IoT can stay out) and optionally **DNS name** – makes the name point to the router's address in the first selected network (adds it, or redirects an existing record that points elsewhere, e.g. to NPM on a server; the preview says so). The DNS column shows ✔ only when the name points to the router, **→ IP** with a **DNS → router** button when it bypasses the proxy. Edit, enable/disable, delete (also deletes the DNS name if it points to the router). **Test from the router** asks the router itself with a `Host` header for every name: responds / no response / nginx runs but the service does not (502) – read only, available to read-only users.
 
 **Internal only, how:**
 - every service has `allow <subnet>` for the selected networks (+ `127.0.0.1` for the test) and `deny all` – everyone else gets 403;
@@ -812,7 +812,7 @@ apk add luci-nginx          # nebo luci-ssl-nginx pro LuCI přes HTTPS (self-sig
 
 Záložka ukáže, jestli je nginx nainstalovaný a běží, jestli ještě běží uhttpd a jestli hlavní konfigurace nginx načítá `conf.d/*.conf` (na OpenWrt s UCI – výchozí stav – ano).
 
-**Služby:** jméno, cílová IP a port, WebSocket (Home Assistant, Portainer, Node-RED…), **přístup ze sítí** (zaškrtni např. `lan` a `host`, IoT může zůstat venku) a volitelně **DNS jméno** – místní jméno v dnsmasq s adresou routeru v první vybrané síti. Úprava, zapnutí/vypnutí, smazání (smaže i DNS jméno, pokud ukazuje na router). **Otestovat z routeru** se zeptá routeru samotného s hlavičkou `Host` na každé jméno: odpovídá / neodpovídá / nginx běží, ale služba ne (502) – jen čtení, smí i uživatel jen pro čtení.
+**Služby:** jméno, cílová IP a port, WebSocket (Home Assistant, Portainer, Node-RED…), **přístup ze sítí** (zaškrtni např. `lan` a `host`, IoT může zůstat venku) a volitelně **DNS jméno** – zajistí, aby jméno vedlo na adresu routeru v první vybrané síti (přidá ho, nebo přesměruje existující záznam, který vede jinam, např. na NPM na serveru; náhled to řekne). Sloupec DNS ukáže ✔ jen když jméno vede na router, **→ IP** s tlačítkem **DNS → router**, když proxy obchází. Úprava, zapnutí/vypnutí, smazání (smaže i DNS jméno, pokud ukazuje na router). **Otestovat z routeru** se zeptá routeru samotného s hlavičkou `Host` na každé jméno: odpovídá / neodpovídá / nginx běží, ale služba ne (502) – jen čtení, smí i uživatel jen pro čtení.
 
 **Jak je zajištěno „jen vnitřní sítě“:**
 - každá služba má `allow <podsíť>` vybraných sítí (+ `127.0.0.1` kvůli testu) a `deny all` – ostatní dostanou 403;

@@ -2029,6 +2029,7 @@ def _px_ctx(ap: APState, t) -> dict:
     nets = [{"name": k, "subnet": str(v["net"]), "ip": str(v["ip"])} for k, v in m["nets"].items()]
     return {"px": m, "nets": nets, "default_net": "lan" if "lan" in m["nets"] else (nets[0]["name"] if nets else ""),
             "pre": pxmod.precheck(m, t), "exposed": pxmod.exposure(store.fw, t), "known": known,
+            "dns": {s["name"]: pxmod.dns_state(dm, s["name"], pxmod.router_ips(m)) for s in m["sites"]},
             "targets": targets, "conf_path": pxmod.CONF, "test": store.px_test}
 
 
@@ -2098,6 +2099,20 @@ async def proxy_apply(ap: str, cmds: list[str], summary: str, t, script: str,
     return r
 
 
+def _px_dns(m: dict, dm: dict, name: str, nets: list[str], t) -> tuple[list[str], list[dict], list[str], list[str]]:
+    """DNS jmeno sluzby proxy -> IP routeru: (prikazy, demo operace, varovani, popis zmen)."""
+    if not dm.get("dnsmasq"):
+        return [], [], [t("px.dns_unknown")], []
+    rips = pxmod.router_ips(m)
+    st = pxmod.dns_state(dm, name, rips)
+    if st["state"] == "lease":
+        return [], [], [t("px.dns_lease", name=name)], []
+    ip = pxmod.dns_ip(m, nets)
+    cmds, demo, ch = pxmod.dns_plan(dm, name, ip, rips)
+    warns = [t("px.dns_was_other", name=name, old=", ".join(st["ips"]), ip=ip)] if st["state"] == "other" else []
+    return cmds, demo, warns, [t(k, **a) for k, a in ch]
+
+
 @app.post("/proxy/preview", response_class=HTMLResponse)
 async def proxy_preview(request: Request):
     """Nahled zmeny proxy: uci prikazy + cely novy soubor pro nginx. Chyby zastavi, varovani se jen ukazou."""
@@ -2140,16 +2155,19 @@ async def proxy_preview(request: Request):
         cmds = pxmod.site_cmds(sid, d, ws, enabled)
         target = f"{d['name']} → {d['ip']}:{d['port']}"
         changes = [t("px.do_add" if not cur else "px.do_edit", site=target, nets=", ".join(d["nets"]))]
-        if form.get("dns") == "1" and dm.get("dnsmasq"):
-            if d["name"] in dnsmod.local_names(dm):
-                warns.append(t("px.dns_exists", name=d["name"]))
-            else:
-                ip = pxmod.dns_ip(m, d["nets"])
-                dns_cmds = dnsmod.domain_add_cmds(d["name"], ip)
-                dns_demo = [{"op": "dom_add", "name": d["name"], "ip": ip}]
-                changes.append(t("px.do_dns", name=d["name"], ip=ip))
-        elif form.get("dns") == "1":
-            warns.append(t("px.dns_unknown"))
+        if form.get("dns") == "1":
+            dns_cmds, dns_demo, warns2, ch2 = _px_dns(m, dm, d["name"], d["nets"], t)
+            warns += warns2
+            changes += ch2
+    elif op == "px_dns" and cur:
+        errs = pxmod.precheck(m, t)
+        if errs:
+            return result(request, title, actions.Result(False, "\n".join(errs)))
+        cmds = []
+        dns_cmds, dns_demo, warns, changes = _px_dns(m, dm, cur["name"], cur["nets"], t)
+        if not dns_cmds:
+            return result(request, title, actions.Result(False, "\n".join(warns) or t("msg.no_change")))
+        enabled = cur["enabled"]
     elif op in ("px_toggle", "px_del") and cur:
         errs = pxmod.precheck(m, t)
         enabled = form.get("enable") == "1"
@@ -2173,7 +2191,7 @@ async def proxy_preview(request: Request):
                     changes.append(t("px.do_dns_del", name=dom["name"], ip=dom["ip"]))
     else:
         return result(request, title, actions.Result(False, t("msg.bad_request")))
-    new_sites = pxmod.apply_sites(m["sites"], op, sid, d, ws, enabled)
+    new_sites = m["sites"] if op == "px_dns" else pxmod.apply_sites(m["sites"], op, sid, d, ws, enabled)
     conf = pxmod.render_conf(new_sites, m["nets"])
     script = pxmod.apply_script(cmds, conf, dns_cmds, {"ok": t("px.applied"), "reverted": t("msg.reverted"),
                                                        "test_failed": t("px.test_failed"),
