@@ -1558,6 +1558,7 @@ templates.env.filters.update(band=fmt_band, bytes=fmt_bytes, duration=fmt_durati
 templates.env.filters["speed"] = lambda mbps: (f"{mbps / 1000:g} Gb/s" if mbps >= 1000 else f"{mbps} Mb/s") if mbps else "–"
 templates.env.filters["left"] = lambda ts: max(0, int(ts - time.time()))  # zbyva sekund
 templates.env.filters["bps"] = statsmod.fmt_bps
+templates.env.tests["overlay_low"] = maint.overlay_low   # malo mista na overlay – upgrade balicku blokovat
 templates.env.tests["risky_pkg"] = maint.is_risky   # balicky svazane s jadrem (kmod-…) – nevybirat automaticky
 templates.env.filters["ms"] = lambda v: "–" if v is None else (f"{v:.1f} ms" if v < 10 else f"{v:.0f} ms")
 def new_hours() -> int:
@@ -3381,6 +3382,10 @@ async def ap_pkg_upgrade(request: Request, name: str):
     form = await request.form()
     wanted = [str(x) for x in form.getlist("pkg")]
     only: list[str] | None = None
+    dev = store.ap(name)
+    if maint.overlay_low(dev) and form.get("force") != "1":   # nevejde se, rozbije verze (napr. hostapd-common vs wpad)
+        require_htmx(request)
+        return result(request, t("ap.upgrade"), actions.Result(False, t("upd.err_low_space", size=fmt_bytes(dev.overlay_avail))))
     if wanted or form.get("selected") == "1":
         ap = store.ap(name)
         only = maint.select_pkgs(wanted, (store.updates.get(ap.name) or {}).get("pkgs") or [])
@@ -3390,6 +3395,10 @@ async def ap_pkg_upgrade(request: Request, name: str):
 
     async def fn(cfg, key, ap, t):
         r = await actions.pkg_upgrade(cfg, key, ap.pkg or "apk", t, only)
+        if not r.ok:
+            hints = maint.explain_upgrade_error(r.output, t)
+            if hints:
+                r.output = r.output.rstrip() + "\n\n" + "\n".join("→ " + h for h in hints)
         asyncio.create_task(store.poll())  # overlay se zmenil
 
         async def recheck():

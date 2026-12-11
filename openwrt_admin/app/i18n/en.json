@@ -1235,5 +1235,10 @@
   "upd.all": "Select all / none",
   "upd.risky": "kernel",
   "upd.risky_title": "Tied to the kernel or the base system (kmod-…, base-files…) – do not upgrade it on its own, a kmod must match the kernel. Unticked by default; done with the whole firmware (sysupgrade).",
-  "upd.select_hint": "Upgrades only the ticked ones ({pkg} upgrade <packages>); dependencies that need a newer version are upgraded with them."
+  "upd.select_hint": "Upgrades only the ticked ones ({pkg} upgrade <packages>); dependencies that need a newer version are upgraded with them.",
+  "upd.err_low_space": "Only {size} left on the overlay – a package upgrade does not fit (each new package is stored in full next to the version in ROM) and may leave packages at different versions. Upgrade the whole image (firmware-selector + sysupgrade). For one small package you can tick “Try anyway” in the update list.",
+  "upd.low_space": "Only {size} left on the overlay. The upgrade will most likely not fit – the right way is a new image (sysupgrade).",
+  "upd.force": "Try anyway (small package, I know what I am doing)",
+  "upd.hint_space": "The overlay ran out of space. Packages may have been left at different versions – do not upgrade anything else and install a new image (firmware-selector + sysupgrade).",
+  "upd.hint_conflict": "Version mismatch: the device has a newer {newer}, but {older} requires the old version (left over from an earlier partial upgrade). apk therefore refuses any installation. Upgrade {older} first – if it does not fit, a new image (sysupgrade)."
 }

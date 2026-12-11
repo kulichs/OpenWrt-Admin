@@ -401,6 +401,8 @@ Every `update_check_hours` (default 12) the app runs `apk update` + `apk list --
 
 **Selected packages only:** in the list on the device page tick the packages and press **Upgrade selected** – runs `apk upgrade <packages>` (`opkg upgrade <packages>`); dependencies that need a newer version are upgraded with them. Packages tied to the kernel or base system (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`…) are marked **kernel** and unticked by default – a kmod must match the kernel, they are updated with the whole firmware. **Upgrade packages** in the device actions still upgrades everything. Only the names from the last check are accepted.
 
+**Little overlay space (under 1 MiB, e.g. 8 MB flash devices):** package upgrades are blocked – each new package is stored in full on the overlay next to the version in ROM, it does not fit and may leave packages at different versions (e.g. `hostapd-common` newer than `wpad-basic-mbedtls`, after which apk refuses any installation). Upgrade such devices with a new image (firmware-selector + `sysupgrade`). For one small package the update list offers **Try anyway**. Typical apk / opkg errors (out of space, `unable to select packages … breaks:`) get a plain-language hint below the output.
+
 A new **OpenWrt release** is looked up in `https://downloads.openwrt.org/.versions.json` (needs internet from HA): a newer release of the same series (e.g. 25.12.2 → 25.12.3) has priority, otherwise a newer stable series. The firmware itself is not upgraded by the app – use firmware-selector and `sysupgrade`.
 
 ### Configuration backups
@@ -953,6 +955,8 @@ Stránka **Historie** ukazuje, kde byli Wi-Fi klienti připojení: řádek na za
 Každých `update_check_hours` (výchozí 12) spustí aplikace na každém zařízení postupně `apk update` + `apk list --upgradable` (starší zařízení `opkg update` + `opkg list-upgradable`). Přehled ukazuje počet balíčků k aktualizaci (dlaždice a na každé kartě), stránka zařízení je vypíše s nainstalovanou a novou verzí. Tlačítko **Zkontrolovat aktualizace** seznam hned obnoví; po **Upgrade balíčků** se zkontroluje znovu.
 
 **Jen vybrané balíčky:** v seznamu na stránce zařízení zaškrtni balíčky a dej **Aktualizovat vybrané** – spustí `apk upgrade <balíčky>` (`opkg upgrade <balíčky>`); závislosti, které potřebují novější verzi, se aktualizují s nimi. Balíčky svázané s jádrem nebo základem systému (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`…) mají štítek **jádro** a ve výchozím stavu nejsou zaškrtnuté – kmod musí sedět k jádru, řeší se celým firmwarem. **Upgrade balíčků** v akcích zařízení dál aktualizuje vše. Přijmou se jen jména z poslední kontroly.
+
+**Málo místa na overlay (pod 1 MiB, např. zařízení s 8 MB flash):** upgrade balíčků je zablokovaný – každý nový balíček se uloží na overlay celý vedle verze v ROM, nevejde se a může nechat balíčky v různých verzích (např. `hostapd-common` novější než `wpad-basic-mbedtls`, pak apk odmítne jakoukoli instalaci). Taková zařízení aktualizuj novým imagem (firmware-selector + `sysupgrade`). U jednoho malého balíčku nabídne seznam aktualizací **Přesto zkusit**. Typické chyby apk / opkg (došlo místo, `unable to select packages … breaks:`) dostanou pod výstupem srozumitelnou nápovědu.
 
 Nová **verze OpenWrt** se zjišťuje z `https://downloads.openwrt.org/.versions.json` (HA potřebuje internet): přednost má novější verze stejné řady (např. 25.12.2 → 25.12.3), jinak novější stabilní řada. Firmware aplikace neaktualizuje – na to firmware-selector a `sysupgrade`.
 

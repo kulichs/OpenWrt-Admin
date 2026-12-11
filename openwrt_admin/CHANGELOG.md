@@ -2,6 +2,15 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.34.1
+- **Package upgrades blocked on devices with under 1 MiB free on the overlay** (8 MB flash APs): a new package is stored in full next to the ROM version, does not fit and leaves packages at mismatched versions. Both "Upgrade packages" and "Upgrade selected" are refused with an explanation (use a new image); the update list offers **Try anyway** for one small package.
+- **Hints for upgrade errors:** out of space, and `unable to select packages … breaks:` (version mismatch, e.g. `hostapd-common` r9 vs `wpad-basic-mbedtls` r7 – names taken from the output) get a plain-language explanation and what to do.
+- Found on a real AP (UniFi, 228 kB free). Verified: hint parser on the real error output, blocking and "Try anyway" in the demo.
+---
+- **Upgrade balíčků zablokovaný na zařízeních s méně než 1 MiB volného na overlay** (AP s 8 MB flash): nový balíček se uloží celý vedle verze v ROM, nevejde se a nechá balíčky v různých verzích. „Upgrade balíčků“ i „Aktualizovat vybrané“ se odmítnou s vysvětlením (nový image); seznam aktualizací nabídne **Přesto zkusit** pro jeden malý balíček.
+- **Nápověda k chybám upgradu:** došlé místo a `unable to select packages … breaks:` (nesoulad verzí, např. `hostapd-common` r9 vs `wpad-basic-mbedtls` r7 – jména z výstupu) dostanou srozumitelné vysvětlení a co dělat.
+- Nalezeno na skutečném AP (UniFi, 228 kB volno). Ověřeno: parser nápovědy na skutečném výstupu chyby, blokace a „Přesto zkusit“ v demu.
+
 ## 0.34.0
 - **Upgrade only selected packages:** the update list on the device page has checkboxes and **Upgrade selected** (`apk upgrade <packages>` / `opkg upgrade <packages>`, needed dependencies come along). Packages tied to the kernel or base system (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`, `netifd`…) are marked and unticked by default. Only names from the last check are accepted (validated on the server, quoted); upgrading everything from the device actions is unchanged. Audit entry in the device syslog lists the packages.
 - Verified: selection and command tests (unknown / malicious names dropped), demo UI, roles. `apk upgrade <packages>` upgrades only the listed packages plus needed dependencies (apk-upgrade(8)); not yet run on a device.

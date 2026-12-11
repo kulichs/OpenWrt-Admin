@@ -11,7 +11,7 @@
             {{ 'disabled' if not ap.online }}>{{ t("ap.check_updates") }}</button>
     <button class="warnbtn" hx-post="{{ act }}/pkg-upgrade" hx-target="#action-out" hx-disabled-elt=".btns button"
             hx-confirm="{{ t('ap.confirm_upgrade', pkg=(ap.pkg or 'apk'), ap=ap.name) }}"
-            {{ 'disabled' if not ap.online }}>{{ t("ap.upgrade") }}</button>
+            {{ 'disabled' if not ap.online or ap is overlay_low }}>{{ t("ap.upgrade") }}</button>
     <button class="danger" hx-post="{{ act }}/reboot" hx-target="#action-out" hx-disabled-elt=".btns button"
             hx-confirm="{{ t('ap.confirm_reboot', ap=ap.name) }}"
             {{ 'disabled' if not ap.online }}>{{ t("ap.reboot") }}</button>

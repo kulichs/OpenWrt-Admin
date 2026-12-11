@@ -1243,5 +1243,10 @@
   "upd.all": "Vybrat vše / nic",
   "upd.risky": "jádro",
   "upd.risky_title": "Patří k jádru nebo základu systému (kmod-…, base-files…) – samostatně ho neaktualizuj, kmod musí sedět k jádru. Ve výchozím stavu nevybráno; řeší se celým firmwarem (sysupgrade).",
-  "upd.select_hint": "Aktualizuje jen zaškrtnuté ({pkg} upgrade <balíčky>); závislosti, které potřebují novější verzi, se aktualizují s nimi."
+  "upd.select_hint": "Aktualizuje jen zaškrtnuté ({pkg} upgrade <balíčky>); závislosti, které potřebují novější verzi, se aktualizují s nimi.",
+  "upd.err_low_space": "Na overlay zbývá jen {size} – upgrade balíčků se nevejde (každý nový balíček se uloží celý navíc vedle verze v ROM) a může nechat balíčky v různých verzích. Aktualizuj celý image (firmware-selector + sysupgrade). U jednoho malého balíčku můžeš v seznamu aktualizací zaškrtnout „Přesto zkusit“.",
+  "upd.low_space": "Na overlay zbývá jen {size}. Upgrade se nejspíš nevejde – správná cesta je nový image (sysupgrade).",
+  "upd.force": "Přesto zkusit (malý balíček, vím co dělám)",
+  "upd.hint_space": "Došlo místo na overlay. Balíčky mohly zůstat v různých verzích – nic dalšího neaktualizuj a nasaď nový image (firmware-selector + sysupgrade).",
+  "upd.hint_conflict": "Nesoulad verzí: na zařízení je novější {newer}, ale {older} ho vyžaduje ve staré verzi (pozůstatek dřívějšího částečného upgradu). apk proto odmítne jakoukoli instalaci. Aktualizuj nejdřív {older} – když se nevejde, nový image (sysupgrade)."
 }

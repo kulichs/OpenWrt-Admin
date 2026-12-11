@@ -62,3 +62,29 @@ def test_upgrade_selected_ui(client):
     assert "Nevybral" in text(r.text)
     r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr("reader"), data={"selected": "1", "pkg": "hostapd-utils"})
     assert "oprávnění" in text(r.text)
+
+
+def test_upgrade_error_hints():
+    from app import maint
+    T = lambda k, **kw: k + " " + " ".join(f"{a}={b}" for a, b in sorted(kw.items()))  # noqa: E731
+    out = ("ERROR: unable to select packages:\n  hostapd-common-2025.08.26~ca266cc2-r9:\n"
+           "    breaks: wpad-basic-mbedtls-2025.08.26~ca266cc2-r7[hostapd-common=2025.08.26~ca266cc2-r7]\n"
+           "    satisfies: kmod-mac80211-6.12.112.6.18.55-r2[hostapd-common]\n")
+    assert maint.explain_upgrade_error(out, T) == ["upd.hint_conflict newer=hostapd-common older=wpad-basic-mbedtls"]
+    assert maint.explain_upgrade_error("ERROR: write: No space left on device", T) == ["upd.hint_space "]
+    assert maint.explain_upgrade_error("OK", T) == []
+
+
+def test_upgrade_blocked_on_low_overlay(client, monkeypatch):
+    from conftest import hdr, main, text
+    ap = main.store.ap("AP-Living")
+    monkeypatch.setattr(ap, "overlay_size", 4 * 2**20)
+    monkeypatch.setattr(ap, "overlay_avail", 228 * 1024)
+    page = client.get("/ap/AP-Living", headers=hdr(htmx=False)).text
+    assert 'name="force"' in page
+    r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr())                       # vse
+    assert "overlay" in text(r.text) and "Upgrading" not in r.text
+    r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr(), data={"selected": "1", "pkg": "hostapd-utils"})
+    assert "Upgrading" not in r.text
+    r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr(), data={"selected": "1", "pkg": "hostapd-utils", "force": "1"})
+    assert "Upgrading hostapd-utils" in r.text

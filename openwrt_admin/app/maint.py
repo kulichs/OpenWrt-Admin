@@ -49,6 +49,36 @@ def select_pkgs(wanted: list[str], available: list[dict]) -> list[str]:
     return [p["name"] for p in available if p["name"] in want and p["name"] in known and PKGNAME_RE.match(p["name"])]
 
 
+LOW_OVERLAY = 1024 * 1024   # pod 1 MiB na overlay se upgrade balicku nevejde (novy balicek = cela kopie navic)
+
+
+def overlay_low(d) -> bool:
+    return bool(getattr(d, "overlay_size", 0)) and getattr(d, "overlay_avail", 0) < LOW_OVERLAY
+
+
+def explain_upgrade_error(out: str, t) -> list[str]:
+    """Srozumitelna napoveda k typickym chybam apk / opkg pri upgradu."""
+    hints = []
+    text = out or ""
+    if re.search(r"No space left|not enough (free )?space|ENOSPC|Disk full|Only have \d+kb available", text, re.I):
+        hints.append(t("upd.hint_space"))
+    if "unable to select packages" in text and "breaks:" in text:
+        newer, older = "", ""
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            m = re.match(r"^\s*breaks:\s*(\S+)", line)
+            if m:
+                older = _split_apk(m.group(1).split("[", 1)[0]) or m.group(1)
+                for prev in reversed(lines[:i]):
+                    pm = re.match(r"^\s*(\S+):\s*$", prev)
+                    if pm:
+                        newer = _split_apk(pm.group(1)) or pm.group(1)
+                        break
+                break
+        hints.append(t("upd.hint_conflict", newer=newer or "?", older=older or "?"))
+    return hints
+
+
 APK_RE = re.compile(r"^(\S+)\s.*upgradable from:\s*(\S+?)\]?\s*$")
 OPKG_RE = re.compile(r"^(\S+) - (\S+) - (\S+)\s*$")
 

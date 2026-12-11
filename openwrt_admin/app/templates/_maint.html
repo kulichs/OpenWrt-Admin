@@ -24,6 +24,8 @@
         <td class="mono muted">{{ p.old }}</td><td class="mono">{{ p.new }}</td></tr>{% endfor %}
     </table>
     {% if sel %}
+    {% if ap is overlay_low %}<p class="warn small">{{ t("upd.low_space", size=(ap.overlay_avail | bytes)) }}</p>
+    <label class="chk small"><input type="checkbox" name="force" value="1"> {{ t("upd.force") }}</label>{% endif %}
     <div class="btns"><button type="submit" class="warnbtn">{{ t("upd.upgrade_selected") }}</button>
       <span class="htmx-indicator muted">{{ t("ap.running") }}</span></div>
     <p class="muted small">{{ t("upd.select_hint", pkg=(ap.pkg or "apk")) }}</p>
