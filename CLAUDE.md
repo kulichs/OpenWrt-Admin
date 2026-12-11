@@ -202,7 +202,8 @@ openwrt_admin/
   (`$NC` = `-c` běžícího nginx z `/proc/<pid>/cmdline`; na OpenWrt `/etc/nginx/uci.conf`, NE `/var/lib/nginx/uci.conf` –
   relativní include jako `mime.types` se hledá ve složce souboru z `-c`) → reload → `pidof nginx` → teprve `uci commit`; jinak `restore` (soubor + `uci revert`).
   `server_names_hash_bucket_size` jen když ho nemá hlavní konfigurace ani jiný soubor v conf.d (duplicita = chyba). Test
-  z routeru přes `nc` (uclient-fetch neumí hlavičku `Host`); služby posílají `X-Owadmin-Proxy`, bez ní odpověděla LuCI (001).
+  z routeru přes `nc` (uclient-fetch neumí přepsat `Host`); služby posílají `X-Owadmin-Proxy`, bez ní odpověděla LuCI (001).
+  BusyBox na OpenWrt 25 `nc` mít nemusí → `wget http://<jméno>/` jen pro jména, která v DNS vedou na router, jinak 002.
   Bez pojistky s odpočtem (reload nginx SSH nepřeruší). Testy: `root=` předpona cest + falešné `uci`/`nginx`/`pidof`.
 
 - **Firewall (`app/firewall.py`) a pojistka (`app/safeapply.py`):** efektivní zóna rozhraní se bere z `fw4 print`

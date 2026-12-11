@@ -389,21 +389,29 @@ def apply_script(cmds: list[str], conf: str, dns_cmds: list[str], msgs: dict[str
 
 # ---------------------------------------------------------------- test z routeru (jen cteni)
 
-def test_cmd(sites: list[dict]) -> str:
-    """Router se zepta sam sebe (127.0.0.1 je v allow) s hlavickou Host – projde nginx i sluzba za nim.
-    Pres nc (BusyBox), protoze wget na OpenWrt (uclient-fetch) vlastni hlavicku Host poslat neumi; wget jen zalozne.
-    Vystup: '<jmeno> <kod>': kod HTTP, 000 = neodpovida, 001 = odpovedel jiny server (LuCI) – jmeno neni v nginx."""
+def test_cmd(sites: list[dict], via_name: set[str] | None = None) -> str:
+    """Router se zepta sam sebe – projde nginx i sluzba za nim. Vystup '<jmeno> <kod>': kod HTTP, 000 = neodpovida,
+    001 = odpovedel jiny server (LuCI, jmeno neni v nginx), 002 = nejde otestovat (neni nc a jmeno nevede na router).
+    1) nc na 127.0.0.1:80 s hlavickou Host (nejpresnejsi, pozna i odpoved LuCI) – BusyBox na OpenWrt ho mit nemusi.
+    2) jinak wget (uclient-fetch) na http://<jmeno>/ – jen kdyz jmeno v DNS routeru vede na router (via_name);
+       uclient-fetch hlavicku Host prepsat neumi a pri chybe pise 'HTTP error <kod>'."""
     parts = []
     for s in sites:
         if not (s["enabled"] and s["valid"]):
             continue
         n = q(s["name"])
         req = q(f"GET / HTTP/1.0\\r\\nHost: {s['name']}\\r\\nConnection: close\\r\\n\\r\\n")
-        parts.append(f"r=$(printf %b {req} | nc -w 5 127.0.0.1 80 2>/dev/null | head -40); "
-                     f"[ -n \"$r\" ] || r=$(wget -S -T 5 -O /dev/null --header {q('Host: ' + s['name'])} http://127.0.0.1/ 2>&1); "
-                     "c=$(echo \"$r\" | awk '/^ *HTTP\\/[0-9.]+ [0-9][0-9][0-9]/{print $2; exit} /HTTP error [0-9]/{print $NF; exit}'); "
+        if via_name is not None and s["name"] in via_name:
+            alt = (f"r=$(wget -T 5 -O /dev/null {q('http://' + s['name'] + '/')} 2>&1) && c=200 || "
+                   "c=$(echo \"$r\" | awk '/HTTP error [0-9]/{print $NF; exit}')")
+        else:
+            alt = "c=002"
+        parts.append("r=; c=; if command -v nc >/dev/null 2>&1; then "
+                     f"r=$(printf %b {req} | nc -w 5 127.0.0.1 80 2>/dev/null | head -40); fi; "
+                     "if [ -n \"$r\" ]; then "
+                     "c=$(echo \"$r\" | awk '/^ *HTTP\\/[0-9.]+ [0-9][0-9][0-9]/{print $2; exit}'); "
                      "[ -n \"$c\" ] && ! echo \"$r\" | grep -qi '^ *x-owadmin-proxy:' && c=001; "
-                     f"echo {n} \"${{c:-000}}\"")
+                     f"else {alt}; fi; echo {n} \"${{c:-000}}\"")
     return "\n".join(parts) or "true"
 
 

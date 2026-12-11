@@ -1194,7 +1194,7 @@
   "px.none": "Zatím žádná služba.",
   "px.test": "Otestovat z routeru",
   "px.testing": "Zkouším jména…",
-  "px.test_hint": "Router se ptá sám sebe (127.0.0.1) s hlavičkou Host – ověří nginx i službu za ním, ne DNS ani firewall mezi klientem a routerem.",
+  "px.test_hint": "Router se ptá sám sebe: přes nc na 127.0.0.1 s hlavičkou Host, a když nc nemá, přes wget na http://<jméno>/ (jméno musí v DNS vést na router). Ověří nginx i službu za ním, ne firewall mezi klientem a routerem.",
   "px.t_ok": "odpovídá (HTTP {code})",
   "px.t_none": "neodpovídá (žádná odpověď HTTP)",
   "px.t_backend": "nginx běží, služba za ním ne (HTTP {code}) – zkontroluj IP a port",
@@ -1232,5 +1232,6 @@
   "px.dns_add": "Přidat DNS",
   "px.dns_lease": "Jméno {name} zná router z DHCP (zápůjčka nebo rezervace) a vede na to zařízení – na router ho přesměrovat nejde. Použij v proxy jiné jméno.",
   "px.dns_was_other": "{name} teď v DNS vede na {old} – mimo proxy (např. NPM na serveru). Po uložení povede na router ({ip}); služba na {old} na tomto jméně přestane být dostupná přímo.",
-  "px.do_dns_move": "DNS: {name} {old} → {ip} (router)"
+  "px.do_dns_move": "DNS: {name} {old} → {ip} (router)",
+  "px.t_cannot": "nejde otestovat z routeru: chybí nc a jméno v DNS nevede na router (oprav DNS → router, nebo ověř v prohlížeči)"
 }

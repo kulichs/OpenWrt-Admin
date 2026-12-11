@@ -1186,7 +1186,7 @@
   "px.none": "No services yet.",
   "px.test": "Test from the router",
   "px.testing": "Trying the names…",
-  "px.test_hint": "The router asks itself (127.0.0.1) with a Host header – this checks nginx and the service behind it, not DNS or the firewall between a client and the router.",
+  "px.test_hint": "The router asks itself: via nc to 127.0.0.1 with a Host header, or without nc via wget to http://<name>/ (the name must point to the router in DNS). Checks nginx and the service behind it, not the firewall between a client and the router.",
   "px.t_ok": "responds (HTTP {code})",
   "px.t_none": "no response (no HTTP answer)",
   "px.t_backend": "nginx runs, the service behind it does not (HTTP {code}) – check IP and port",
@@ -1224,5 +1224,6 @@
   "px.dns_add": "Add DNS",
   "px.dns_lease": "The router knows {name} from DHCP (lease or reservation) and it points to that device – it cannot be redirected to the router. Use another name in the proxy.",
   "px.dns_was_other": "{name} now points to {old} in DNS – outside the proxy (e.g. NPM on the server). After saving it points to the router ({ip}); the service at {old} is no longer reachable directly under this name.",
-  "px.do_dns_move": "DNS: {name} {old} → {ip} (router)"
+  "px.do_dns_move": "DNS: {name} {old} → {ip} (router)",
+  "px.t_cannot": "cannot test from the router: no nc and the name does not point to the router in DNS (fix DNS → router, or check in a browser)"
 }

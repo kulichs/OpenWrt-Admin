@@ -2,6 +2,13 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.33.4
+- **Fix – Proxy test:** on OpenWrt 25 every name showed "no response" although the proxy worked in a browser. BusyBox there may come without `nc`, and `wget` (uclient-fetch) cannot override the `Host` header. Without `nc` the router now asks for `http://<name>/` itself – only when the name points to the router in DNS, so the request goes through nginx just like from a browser (`HTTP error <code>` is read from uclient-fetch). When the name points elsewhere and there is no `nc`, the test says it cannot test instead of a false "no response".
+- Verified: shell test with a fake `wget` and no `nc` (200 / 502 / no response / cannot test), the `nc` path unchanged. Reported from a real router (browser OK, test failing); the fix itself not yet run there.
+---
+- **Oprava – test proxy:** na OpenWrt 25 hlásila všechna jména „neodpovídá“, i když proxy v prohlížeči fungovala. BusyBox tam nemusí mít `nc` a `wget` (uclient-fetch) neumí přepsat hlavičku `Host`. Bez `nc` se teď router ptá na `http://<jméno>/` sám – jen když jméno v DNS vede na router, takže dotaz jde přes nginx stejně jako z prohlížeče (z uclient-fetch se čte `HTTP error <kód>`). Když jméno vede jinam a `nc` není, test řekne, že nejde otestovat, místo falešného „neodpovídá“.
+- Ověřeno: test v shellu s falešným `wget` a bez `nc` (200 / 502 / neodpovídá / nejde otestovat), cesta přes `nc` beze změny. Nahlášeno ze skutečného routeru (prohlížeč OK, test ne); samotná oprava tam zatím neběžela.
+
 ## 0.33.3
 - **Proxy – DNS names:** the DNS column showed ✔ whenever the router knew the name, even when the name pointed straight to the server (e.g. NPM there) and the browser bypassed the proxy. Now: ✔ only when the name points to the router; **→ <IP>** in red when it points elsewhere, with a **DNS → router** button; **DHCP** when the name comes from a lease/reservation (cannot be redirected); **?** with **Add DNS** when missing.
 - **"DNS name" when adding a service** now also redirects an existing record pointing elsewhere (further records with the same name are deleted, otherwise dnsmasq would return both addresses). The preview says clearly where the name pointed and that the old target is no longer reachable directly under it. Without the checkbox DNS is not touched.

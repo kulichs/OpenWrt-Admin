@@ -114,7 +114,7 @@ def test_test_cmd_shell(tmp_path):
     sites = [{"name": n, "enabled": True, "valid": True} for n in ("a.lan", "b.lan", "c.lan", "d.lan")]
     r = subprocess.run(["sh", "-c", proxy.test_cmd(sites)], capture_output=True, text=True, timeout=30,
                        env={**os.environ, "PATH": f"{b}:{os.environ['PATH']}"})
-    assert proxy.parse_test(r.stdout) == {"a.lan": "200", "b.lan": "502", "c.lan": "001", "d.lan": "000"}
+    assert proxy.parse_test(r.stdout) == {"a.lan": "200", "b.lan": "502", "c.lan": "001", "d.lan": "002"}
 
 
 def test_parse_test():
@@ -320,3 +320,21 @@ def test_ui_dns_redirect(client):
     assert "→ 192.168.1.10" not in page
     client.post("/services/apply", headers=hdr(), data={"token": preview(client, op="px_del", id=sid).text
                                                          .split('name="token" value="')[1].split('"')[0]})
+
+
+def test_test_cmd_without_nc(tmp_path):
+    """BusyBox bez nc (OpenWrt 25): wget (uclient-fetch) na http://<jmeno>/, jen kdyz jmeno vede na router."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    for tool in ("awk", "grep", "head", "printf", "echo", "cat"):
+        p = shutil.which(tool)
+        if p:
+            (b / tool).symlink_to(p)
+    (b / "wget").write_text('#!/bin/sh\ncase "$*" in\n  *http://a.lan/*) exit 0 ;;\n'
+                            '  *http://b.lan/*) echo "HTTP error 502" >&2; exit 8 ;;\n  *) echo "Connection refused" >&2; exit 4 ;;\nesac\n')
+    (b / "wget").chmod(0o755)
+    sites = [{"name": n, "enabled": True, "valid": True} for n in ("a.lan", "b.lan", "c.lan", "d.lan")]
+    cmd = proxy.test_cmd(sites, {"a.lan", "b.lan", "c.lan"})
+    r = subprocess.run([shutil.which("sh"), "-c", cmd], capture_output=True, text=True, timeout=30,
+                       env={"PATH": str(b)})
+    assert proxy.parse_test(r.stdout) == {"a.lan": "200", "b.lan": "502", "c.lan": "000", "d.lan": "002"}, r.stderr

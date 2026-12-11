@@ -2066,7 +2066,10 @@ async def proxy_test(request: Request):
     if store.opts.get("demo"):
         out = pxmod.demo_test(m["sites"])
     else:
-        r = await actions.run(store.cfg(store.router.name), store.key, pxmod.test_cmd(m["sites"]), timeout=90, t=t,
+        await store.load_dhcp(max_age=SVC_FRESH)
+        rips = pxmod.router_ips(m)
+        via = {s["name"] for s in m["sites"] if pxmod.dns_state(store.dhcp or {}, s["name"], rips)["state"] == "router"}
+        r = await actions.run(store.cfg(store.router.name), store.key, pxmod.test_cmd(m["sites"], via), timeout=90, t=t,
                               audit=False)
         if not r.ok and not pxmod.parse_test(r.output):
             return result(request, t("px.test"), r)
