@@ -88,3 +88,21 @@ def test_upgrade_blocked_on_low_overlay(client, monkeypatch):
     assert "Upgrading" not in r.text
     r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr(), data={"selected": "1", "pkg": "hostapd-utils", "force": "1"})
     assert "Upgrading hostapd-utils" in r.text
+
+
+def test_client_sensors():
+    from types import SimpleNamespace as NS
+    from app import stats
+    ap1 = NS(name="AP-Living", online=True, ssids=[
+        {"ssid": "HomeWiFi", "network": "lan", "band": "2.4 GHz", "clients": 2},
+        {"ssid": "HomeWiFi", "network": "lan", "band": "5 GHz", "clients": 3},
+        {"ssid": "IoT", "network": "iot", "band": "2.4 GHz", "clients": 1}])
+    ap2 = NS(name="AP-Office", online=True, ssids=[{"ssid": "HomeWiFi", "network": "lan", "band": "5 GHz", "clients": 4}])
+    ap3 = NS(name="AP-Garage", online=False, ssids=[])
+    e = {k: (v, a) for k, v, a in stats.client_entities([ap1, ap2, ap3])}
+    assert e["sensor.openwrt_admin_ap_living_clients"][0] == 6
+    assert e["sensor.openwrt_admin_ap_living_homewifi_clients"][0] == 5
+    assert e["sensor.openwrt_admin_ap_living_homewifi_clients"][1]["bands"] == {"2.4 GHz": 2, "5 GHz": 3}
+    assert e["sensor.openwrt_admin_ssid_homewifi_clients"][0] == 9
+    assert e["sensor.openwrt_admin_ssid_homewifi_clients"][1]["aps"] == {"AP-Living": 5, "AP-Office": 4}
+    assert e["sensor.openwrt_admin_ap_garage_clients"][0] == "unavailable"

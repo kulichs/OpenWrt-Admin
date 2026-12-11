@@ -2,6 +2,13 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.35.0
+- **Wi-Fi client counts as HA sensors** (with `ha_sensors: true`): `sensor.openwrt_admin_<ap>_clients` (per AP, attribute `ssids`), `sensor.openwrt_admin_<ap>_<ssid>_clients` (per AP and SSID, both bands added up, attribute `bands`) and `sensor.openwrt_admin_ssid_<ssid>_clients` (per SSID across all APs, attribute `aps`). Same data as the SSID list on the device cards (hostapd), so scripts publishing client counts over MQTT from the APs are no longer needed. An offline AP reports `unavailable`.
+- Verified: unit test of the counts (two bands, two APs, offline AP), all tests. Not yet sent to a real HA.
+---
+- **Počty Wi-Fi klientů jako senzory v HA** (s `ha_sensors: true`): `sensor.openwrt_admin_<ap>_clients` (na AP, atribut `ssids`), `sensor.openwrt_admin_<ap>_<ssid>_clients` (na AP a SSID, obě pásma sečtená, atribut `bands`) a `sensor.openwrt_admin_ssid_<ssid>_clients` (na SSID přes všechna AP, atribut `aps`). Stejná data jako seznam SSID na kartách zařízení (hostapd), takže skripty na AP, které posílaly počty klientů přes MQTT, už nejsou potřeba. AP offline hlásí `unavailable`.
+- Ověřeno: test počtů (dvě pásma, dvě AP, AP offline), všechny testy. Do skutečného HA zatím neposláno.
+
 ## 0.34.1
 - **Package upgrades blocked on devices with under 1 MiB free on the overlay** (8 MB flash APs): a new package is stored in full next to the ROM version, does not fit and leaves packages at mismatched versions. Both "Upgrade packages" and "Upgrade selected" are refused with an explanation (use a new image); the update list offers **Try anyway** for one small package.
 - **Hints for upgrade errors:** out of space, and `unable to select packages … breaks:` (version mismatch, e.g. `hostapd-common` r9 vs `wpad-basic-mbedtls` r7 – names taken from the output) get a plain-language explanation and what to do.

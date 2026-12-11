@@ -555,7 +555,8 @@ class Store:
     async def publish_sensors(self):
         top = self.stats.top_clients(int(self.opts.get("top_clients", 10) or 10), self.resolve_host)
         ents = statsmod.ha_entities(self.stats, self.router.name if self.router else "router", self.router_ifaces(), top,
-                                    self.switches, self.internet_keys(), radiomod.radio_rows(self.aps, self.stats.util()))
+                                    self.switches, self.internet_keys(), radiomod.radio_rows(self.aps, self.stats.util()),
+                                    self.aps)
         self.sensor_count = len(ents)
         if self.opts.get("demo") or not os.environ.get("SUPERVISOR_TOKEN"):
             self.sensor_status = "demo"

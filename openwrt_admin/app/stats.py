@@ -562,8 +562,44 @@ def mbit(v) -> float | None:
     return None if v is None else round(v / 1e6, 3)
 
 
+def client_entities(aps: list) -> list[tuple[str, object, dict]]:
+    """Pocty Wi-Fi klientu (nahrada presence-mqtt na AP): na AP celkem, na AP a SSID, na SSID v cele siti.
+    Stejne SSID na vic radiich (2,4 + 5 GHz) se secte, rozpad podle pasma je v atributu `bands`."""
+    out: list[tuple[str, object, dict]] = []
+    cnt = {"state_class": "measurement", "icon": "mdi:account-multiple", "unit_of_measurement": "clients"}
+    net: dict[str, dict] = {}
+    for ap in aps:
+        base = f"openwrt_admin_{slug(ap.name)}"
+        if not ap.online:
+            out.append((f"sensor.{base}_clients", "unavailable", {**cnt, "friendly_name": f"{ap.name} clients"}))
+            continue
+        per: dict[str, dict] = {}
+        for x in ap.ssids:
+            if not x.get("ssid"):
+                continue
+            e = per.setdefault(x["ssid"], {"n": 0, "bands": {}, "network": x.get("network", "")})
+            e["n"] += int(x.get("clients") or 0)
+            b = x.get("band") or "?"
+            e["bands"][b] = e["bands"].get(b, 0) + int(x.get("clients") or 0)
+        out.append((f"sensor.{base}_clients", sum(e["n"] for e in per.values()), {
+            **cnt, "friendly_name": f"{ap.name} clients",
+            "ssids": {k: e["n"] for k, e in sorted(per.items())}}))
+        for ssid, e in sorted(per.items()):
+            out.append((f"sensor.{base}_{slug(ssid)}_clients", e["n"], {
+                **cnt, "friendly_name": f"{ap.name} {ssid} clients", "ssid": ssid, "network": e["network"],
+                "bands": e["bands"]}))
+            t = net.setdefault(ssid, {"n": 0, "aps": {}})
+            t["n"] += e["n"]
+            t["aps"][ap.name] = e["n"]
+    for ssid, t in sorted(net.items()):
+        out.append((f"sensor.openwrt_admin_ssid_{slug(ssid)}_clients", t["n"], {
+            **cnt, "friendly_name": f"{ssid} clients", "ssid": ssid, "aps": t["aps"]}))
+    return out
+
+
 def ha_entities(st: Stats, router_name: str, ifaces: list[dict], top: list[dict], switches: list,
-                internet_keys: list[str], radios: list[dict] | None = None) -> list[tuple[str, object, dict]]:
+                internet_keys: list[str], radios: list[dict] | None = None,
+                aps: list | None = None) -> list[tuple[str, object, dict]]:
     """-> [(entity_id, stav, atributy)] pro REST API HA. ifaces: [{name, device, vlan, wan}] z routeru."""
     out: list[tuple[str, object, dict]] = []
     rate = {"unit_of_measurement": "Mbit/s", "device_class": "data_rate", "state_class": "measurement"}
@@ -609,6 +645,7 @@ def ha_entities(st: Stats, router_name: str, ifaces: list[dict], top: list[dict]
             "unit_of_measurement": "%", "state_class": "measurement", "icon": "mdi:wifi-settings",
             "friendly_name": f"{r['ap']} {r['band'].replace(',', '.')} channel utilization",
             "channel": r["channel"], "htmode": r["htmode"], "txpower": r["txpower"], "noise": r["noise"]}))
+    out += client_entities(aps or [])
     for sw in switches:
         if not sw.online:
             continue
