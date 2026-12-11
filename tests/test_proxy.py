@@ -39,6 +39,14 @@ def test_build_demo():
     assert set(m["nets"]) == {"lan", "guest", "iot", "dmz"}          # bez wan, jen privatni site
 
 
+def test_build_nc_from_running_nginx():
+    out = ("@@nginx\nnginx version: nginx/1.26.3\n@@pids\nnginx\n@@main\n/etc/nginx/uci.conf 1\n/etc/nginx/nginx.conf 0\n"
+           "@@nc\n/etc/nginx/uci.conf\n@@uci\n@@net\n@@end\n")
+    m = proxy.build(out)
+    assert m["main"] == "/etc/nginx/uci.conf" and m["confd"] is True
+    assert "/proc/$p/cmdline" in proxy.READ_CMD and "@NC@" not in proxy.READ_CMD
+
+
 def test_build_without_nginx_and_bad_sections():
     out = ("@@nginx\n@@pids\nuhttpd\n@@main\n@@uci\nowadmin_proxy.cfg01=site\nowadmin_proxy.cfg01.name='x.lan'\n"
            "owadmin_proxy.owa_px_00000001=site\nowadmin_proxy.owa_px_00000001.name='bad name'\n@@net\n@@end\n")
@@ -99,7 +107,7 @@ def test_parse_test():
 # ---------------------------------------------------------------- skript v shellu
 
 FAKE_UCI = '#!/bin/sh\n[ "$1" = "-q" ] && shift\necho "$*" >> "$LOG"\n[ "$1" = add ] && echo cfg0new\nexit 0\n'
-FAKE_NGINX = '#!/bin/sh\n[ "$1" = -t ] && { [ "$NGX_T" = 1 ] && exit 0; echo "nginx: [emerg] bad"; exit 1; }\nexit 0\n'
+FAKE_NGINX = '#!/bin/sh\necho "nginx $*" >> "$LOG"\n[ "$1" = -t ] && { [ "$NGX_T" = 1 ] && exit 0; echo "nginx: [emerg] bad"; exit 1; }\nexit 0\n'
 FAKE_PIDOF = '#!/bin/sh\n[ "$PIDOF_OK" = 1 ]\n'
 MSGS = {"ok": "PX_OK", "reverted": "PX_REVERTED", "test_failed": "PX_TEST_FAILED", "not_running": "PX_NOT_RUNNING"}
 
@@ -118,6 +126,7 @@ def box(tmp_path):
         (root / "etc/init.d" / svc).write_text(f'#!/bin/sh\necho "{svc} $1" >> "$LOG"\n')
         (root / "etc/init.d" / svc).chmod(0o755)
     (root / "var/lib/nginx/uci.conf").write_text("http { include conf.d/*.conf; }\n")
+    (root / "etc/nginx/uci.conf").symlink_to(root / "var/lib/nginx/uci.conf")   # jako na OpenWrt
     conf = root / proxy.CONF.lstrip("/")
     conf.write_text("# OLD\n")
     env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "LOG": str(tmp_path / "log")}
@@ -144,6 +153,8 @@ def test_script_ok(box):
     assert log.index("set owadmin_proxy.owa_px_00000001=site") < log.index("nginx reload") \
         < log.index("commit owadmin_proxy") < log.index("commit dhcp") < log.index("dnsmasq reload")
     assert "revert" not in log and not (box.root / "tmp/owadmin-proxy.bak").exists()
+    # -c pres /etc/nginx (relativni include jako mime.types nginx hleda ve slozce souboru z -c), ne /var/lib/nginx
+    assert f"nginx -t -c {box.root}/etc/nginx/uci.conf" in log
     assert proxy.CONF in (box.root / "etc/sysupgrade.conf").read_text()
     r, _ = box(script(box), NGX_T="1", PIDOF_OK="1")                  # podruhe radek do sysupgrade.conf nepribude
     assert (box.root / "etc/sysupgrade.conf").read_text().count(proxy.CONF) == 1

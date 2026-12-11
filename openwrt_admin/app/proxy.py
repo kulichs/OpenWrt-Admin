@@ -35,15 +35,22 @@ MAX_SITES = 100
 
 READ_CMD = r"""echo @@nginx; command -v nginx >/dev/null 2>&1 && { nginx -v 2>&1 | head -1; }
 echo @@pids; for p in nginx uhttpd; do pidof $p >/dev/null 2>&1 && echo $p; done
-echo @@main; for f in /var/lib/nginx/uci.conf /etc/nginx/uci.conf.template /etc/nginx/nginx.conf; do [ -f $f ] && echo "$f $(grep -c 'conf\.d/\*\.conf' $f)"; done
+echo @@main; for f in /etc/nginx/uci.conf /var/lib/nginx/uci.conf /etc/nginx/uci.conf.template /etc/nginx/nginx.conf; do [ -f $f ] && echo "$f $(grep -c 'conf\.d/\*\.conf' $f)"; done
+echo @@nc; @NC@; echo "$NC"
 echo @@uci; uci -q show owadmin_proxy
 echo @@net; uci -q show network | grep -E '^network\.[A-Za-z0-9_]+(=interface|\.(proto|ipaddr|netmask|device)=)'
 echo @@end
 """
 
-# hlavni konfigurace nginx: s UCI (vychozi na OpenWrt) /var/lib/nginx/uci.conf, jinak /etc/nginx/nginx.conf
-NC_CMD = ('NC=/etc/nginx/nginx.conf; [ "$(uci -q get nginx.global.uci_enable)" != false ] && '
-          '[ -f /var/lib/nginx/uci.conf ] && NC=/var/lib/nginx/uci.conf')
+# hlavni konfigurace nginx = presne ta, se kterou nginx bezi (-c z prikazove radky mastera). Na OpenWrt s UCI je to
+# /etc/nginx/uci.conf (odkaz na /var/lib/nginx/uci.conf) – na ceste zalezi: relativni include (mime.types, conf.d)
+# nginx hleda ve slozce souboru z -c, takze `-c /var/lib/nginx/uci.conf` by mime.types nenasel.
+NC_CMD = ("NC=$(for p in $(pidof nginx); do tr '\\0' ' ' < /proc/$p/cmdline 2>/dev/null; echo; done "
+          "| sed -n 's/.* -c \\([^ ]*\\).*/\\1/p' | head -1); [ -n \"$NC\" ] || { NC=/etc/nginx/nginx.conf; "
+          '[ "$(uci -q get nginx.global.uci_enable)" != false ] && [ -e /etc/nginx/uci.conf ] && NC=/etc/nginx/uci.conf; }')
+
+
+READ_CMD = READ_CMD.replace("@NC@", NC_CMD)
 
 
 def q(v) -> str:
@@ -104,13 +111,16 @@ def build(text: str) -> dict:
     nets = dhcpmod.networks(dhcpmod.parse_uci("\n".join(sec.get("net", [])), "network"))
     sites = parse_sites(uci)
     # conf.d: rozhoduje skutecne nactena konfigurace (uci.conf), sablona jen kdyz nginx jeste nebezel
-    active = next((m for m in mains if m["path"] == "/var/lib/nginx/uci.conf"), None) or \
+    nc = "".join(sec.get("nc", [])).strip()
+    active = next((m for m in mains if m["path"] == nc), None) or \
+        next((m for m in mains if m["path"] == "/etc/nginx/uci.conf"), None) or \
+        next((m for m in mains if m["path"] == "/var/lib/nginx/uci.conf"), None) or \
         next((m for m in mains if m["path"] == "/etc/nginx/uci.conf.template"), None) or \
         next((m for m in mains if m["path"] == "/etc/nginx/nginx.conf"), None)
     m = re.search(r"nginx/([\d.]+)", ver)
     return {"ts": time.time(), "installed": bool(ver), "version": m.group(1) if m else "",
             "running": "nginx" in pids, "uhttpd": "uhttpd" in pids,
-            "confd": active["includes"] if active else None, "main": active["path"] if active else "",
+            "confd": active["includes"] if active else None, "main": nc or (active["path"] if active else ""),
             "sites": sites, "_nets": nets, "nets": internal_nets(nets),
             "error": "" if "end" in sec else "incomplete"}
 
@@ -373,8 +383,8 @@ DEMO_UCI = {
 
 
 def demo_text(model: dict[str, dict]) -> str:
-    return ("@@nginx\nnginx version: nginx/1.26.3\n@@pids\nnginx\n@@main\n/var/lib/nginx/uci.conf 1\n"
-            f"/etc/nginx/uci.conf.template 1\n@@uci\n{dhcpmod.to_uci_pkg(model, PKG)}\n@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
+    return ("@@nginx\nnginx version: nginx/1.26.3\n@@pids\nnginx\n@@main\n/etc/nginx/uci.conf 1\n/var/lib/nginx/uci.conf 1\n"
+            f"/etc/nginx/uci.conf.template 1\n@@nc\n/etc/nginx/uci.conf\n@@uci\n{dhcpmod.to_uci_pkg(model, PKG)}\n@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
 
 
 def demo_apply(model: dict[str, dict], info: dict):

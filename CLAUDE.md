@@ -199,7 +199,8 @@ openwrt_admin/
   (nginx vybírá server nejdřív podle adresy → převzal by LuCI na té adrese). „Jen vnitřní sítě“ = `allow` podsítí vybraných
   sítí + `127.0.0.1` (test z routeru) + `deny all` a **chyba** v náhledu, když je 80/443 routeru otevřený z WAN
   (`proxy.exposure` z `firewall.build`). Zápis `proxy.apply_script`: uci bez commitu → soubor → `nginx -t -c $NC`
-  (`/var/lib/nginx/uci.conf` s UCI) → reload → `pidof nginx` → teprve `uci commit`; jinak `restore` (soubor + `uci revert`).
+  (`$NC` = `-c` běžícího nginx z `/proc/<pid>/cmdline`; na OpenWrt `/etc/nginx/uci.conf`, NE `/var/lib/nginx/uci.conf` –
+  relativní include jako `mime.types` se hledá ve složce souboru z `-c`) → reload → `pidof nginx` → teprve `uci commit`; jinak `restore` (soubor + `uci revert`).
   Bez pojistky s odpočtem (reload nginx SSH nepřeruší). Testy: `root=` předpona cest + falešné `uci`/`nginx`/`pidof`.
 
 - **Firewall (`app/firewall.py`) a pojistka (`app/safeapply.py`):** efektivní zóna rozhraní se bere z `fw4 print`

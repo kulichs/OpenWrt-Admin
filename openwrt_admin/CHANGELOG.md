@@ -2,6 +2,13 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.33.1
+- **Fix – Proxy:** saving failed on OpenWrt with `open() "/var/lib/nginx/mime.types" failed … uci.conf test failed`. nginx resolves relative includes against the directory of the file given with `-c`; the check used `-c /var/lib/nginx/uci.conf`, but OpenWrt starts nginx with `/etc/nginx/uci.conf` (a link to that file). The check now uses exactly the `-c` of the running nginx (from `/proc/<pid>/cmdline`), falling back to `/etc/nginx/uci.conf` / `nginx.conf`.
+- Verified: the error reproduced with a real nginx (`-c` through `/var/lib/nginx` fails, through the `/etc/nginx` link passes), detection of `-c` from a running nginx, shell test of the apply script. Reported on a real router; the fix itself not yet run there.
+---
+- **Oprava – Proxy:** uložení na OpenWrt selhalo s `open() "/var/lib/nginx/mime.types" failed … uci.conf test failed`. nginx hledá relativní include ve složce souboru zadaného přes `-c`; kontrola používala `-c /var/lib/nginx/uci.conf`, ale OpenWrt spouští nginx přes `/etc/nginx/uci.conf` (odkaz na ten soubor). Kontrola teď bere přesně `-c` běžícího nginx (z `/proc/<pid>/cmdline`), záložně `/etc/nginx/uci.conf` / `nginx.conf`.
+- Ověřeno: chyba zopakovaná se skutečným nginx (`-c` přes `/var/lib/nginx` selže, přes odkaz v `/etc/nginx` projde), zjištění `-c` z běžícího nginx, test skriptu v shellu. Nahlášeno ze skutečného routeru; samotná oprava tam zatím neběžela.
+
 ## 0.33.0
 - **Reverse proxy on the router (new Proxy tab, internal networks only):** names instead of ports for services in the LAN (`http://jellyfin.docker.lan` → `192.168.1.10:8096`) via nginx on the router. Per service: name, target IP and port, WebSocket, **networks it is reachable from** (nginx `allow` for their subnets + `127.0.0.1`, `deny all`), optional **DNS name** in dnsmasq pointing to the router (deleted together with the service). Edit, enable/disable, delete, **test from the router** (responds / no response / 502 = service down; read only).
 - **Internal only is enforced:** if router port 80/443 is open or allowed from the internet (or the WAN zone accepts input), adding or enabling a service is refused. nginx listens on `80` like LuCI, not `<IP>:80` (that would take over LuCI on that address).
