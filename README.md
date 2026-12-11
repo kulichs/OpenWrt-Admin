@@ -14,6 +14,12 @@ Apps for Home Assistant OS (called *add-ons* before HA 2026.2).
 
 Full documentation: [openwrt_admin/DOCS.md](openwrt_admin/DOCS.md) (also shown in HA on the app's **Documentation** tab).
 
+**What it does not do (non-goals):**
+- **No reverse proxy to the internet.** The router proxy is for internal networks only; the app refuses it while router port 80/443 is open from the internet. For public access use a proxy on a server (Nginx Proxy Manager, Caddy, Traefik) with a port forward and Let's Encrypt, or no open ports at all: a VPN (WireGuard on OpenWrt), Tailscale, Cloudflare Tunnel. See *Reverse proxy → Access from the internet* in DOCS.
+- **Never installs anything on devices** – it uses what OpenWrt has (`ubus`, `uci`, `swconfig`); packages such as nginx are installed by you.
+- **Switches are read-only** (SNMP v2c GET), nothing is written to them.
+- **No firmware upgrades** – only a hint that a new OpenWrt release exists; use firmware-selector and `sysupgrade`.
+
 About the project, with screenshots (blog, in Czech): [OpenWrt-Admin – správa domácí OpenWrt sítě z Home Assistantu](https://tadyk.info/openwrt-admin-sprava-domaci-openwrt-site-z-home-assistantu.html).
 
 Developers: [CONTRIBUTING.md](CONTRIBUTING.md) (Czech) and project rules in [CLAUDE.md](CLAUDE.md). Tests: `pip install -r requirements-dev.txt && python -m pytest` (demo only, nothing touches devices; see [tests/README.md](tests/README.md)), run after every push by `.github/workflows/tests.yml`.
@@ -33,6 +39,12 @@ Aplikace pro Home Assistant OS (do HA 2026.2 se jim říkalo *add-ony*).
 **Instalace:** Home Assistant → **Nastavení → Aplikace (Doplňky) → obchod → ⋮ → Repozitáře** → přidat URL tohoto repozitáře (nebo `ha store add <URL>` v terminálu HA). Ne přes *Marketplace → Přidat z odkazu*, ten bere jen GitHub/HACS.
 
 Celá dokumentace: [openwrt_admin/DOCS.md](openwrt_admin/DOCS.md) (v HA i na kartě **Dokumentace** u aplikace).
+
+**Co aplikace nedělá (non-goals):**
+- **Žádná reverse proxy do internetu.** Proxy na routeru je jen pro vnitřní sítě; když je port 80/443 routeru otevřený z internetu, aplikace ji odmítne. Pro přístup zvenku proxy na serveru (Nginx Proxy Manager, Caddy, Traefik) s přesměrováním portu a Let's Encrypt, nebo úplně bez otevřených portů: VPN (WireGuard na OpenWrt), Tailscale, Cloudflare Tunnel. Viz *Reverse proxy → Přístup z internetu* v DOCS.
+- **Na zařízeních nikdy nic neinstaluje** – používá, co OpenWrt má (`ubus`, `uci`, `swconfig`); balíčky jako nginx instaluješ sám.
+- **Switche jen čte** (SNMP v2c GET), nic do nich nezapisuje.
+- **Neaktualizuje firmware** – jen upozorní na novou verzi OpenWrt; na to firmware-selector a `sysupgrade`.
 
 O projektu se screenshoty na blogu: [OpenWrt-Admin – správa domácí OpenWrt sítě z Home Assistantu](https://tadyk.info/openwrt-admin-sprava-domaci-openwrt-site-z-home-assistantu.html).
 

@@ -204,7 +204,10 @@ openwrt_admin/
   `server_names_hash_bucket_size` jen když ho nemá hlavní konfigurace ani jiný soubor v conf.d (duplicita = chyba). Test
   z routeru přes `nc` (uclient-fetch neumí přepsat `Host`); služby posílají `X-Owadmin-Proxy`, bez ní odpověděla LuCI (001).
   BusyBox na OpenWrt 25 `nc` mít nemusí → `wget http://<jméno>/` jen pro jména, která v DNS vedou na router, jinak 002.
-  Bez pojistky s odpočtem (reload nginx SSH nepřeruší). Testy: `root=` předpona cest + falešné `uci`/`nginx`/`pidof`.
+  Bez pojistky s odpočtem (reload nginx SSH nepřeruší).
+  **Přístup z internetu je non-goal** (bezpečnost: LuCI na WAN, certifikáty, autentizace; rozsah) – proxy zůstává jen pro
+  vnitřní sítě, `proxy.exposure` je chyba, ne varování. Návrhy/PR na veřejný režim odkázat na DOCS „Přístup z internetu“
+  (proxy na serveru, VPN, tunel). Seznam non-goals je i v README. Testy: `root=` předpona cest + falešné `uci`/`nginx`/`pidof`.
 
 - **Firewall (`app/firewall.py`) a pojistka (`app/safeapply.py`):** efektivní zóna rozhraní se bere z `fw4 print`
   (pořadí `iifname … jump input_<zóna>`), ne z uci – síť/rozhraní ve více zónách → platí první (reálný případ:

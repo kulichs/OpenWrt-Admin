@@ -189,8 +189,8 @@ def test_script_bucket_already_set(box):
 
 
 def test_bucket_size():
-    assert proxy.bucket_size(proxy.render_conf([site(1, "cops.server.doma")], NETS)) == 64
-    assert proxy.bucket_size(proxy.render_conf([site(1, "a" * 40 + ".server.doma")], NETS)) == 128
+    assert proxy.bucket_size(proxy.render_conf([site(1, "media.server.lan")], NETS)) == 64
+    assert proxy.bucket_size(proxy.render_conf([site(1, "a" * 40 + ".server.lan")], NETS)) == 128
 
 
 def test_script_nginx_test_fails(box):
@@ -277,26 +277,26 @@ def test_ui_blocks_when_exposed(client, monkeypatch):
 # ---------------------------------------------------------------- DNS jmeno sluzby -> router
 
 DM = {"dnsmasq": {"domain": "lan"}, "hosts": [{"name": "printer", "ip": "192.168.1.20", "dns": True}], "leases": [],
-      "cnames": [], "domains": [{"id": "cfg01", "name": "cops.doma", "ip": "192.168.1.5"},
-                                {"id": "cfg02", "name": "cops.doma", "ip": "192.168.1.6"},
-                                {"id": "cfg03", "name": "ok.doma", "ip": "192.168.1.1"}]}
+      "cnames": [], "domains": [{"id": "cfg01", "name": "media.lan", "ip": "192.168.1.5"},
+                                {"id": "cfg02", "name": "media.lan", "ip": "192.168.1.6"},
+                                {"id": "cfg03", "name": "ok.lan", "ip": "192.168.1.1"}]}
 RIPS = {"192.168.1.1", "192.168.10.1"}
 
 
 def test_dns_state():
     st = lambda n: proxy.dns_state(DM, n, RIPS)  # noqa: E731
-    assert st("ok.doma") == {"state": "router", "ips": ["192.168.1.1"]}
-    assert st("cops.doma") == {"state": "other", "ips": ["192.168.1.5", "192.168.1.6"]}
-    assert st("printer")["state"] == "lease" and st("new.doma")["state"] == "missing"
-    assert proxy.dns_state({}, "x.doma", RIPS)["state"] == "unknown"
+    assert st("ok.lan") == {"state": "router", "ips": ["192.168.1.1"]}
+    assert st("media.lan") == {"state": "other", "ips": ["192.168.1.5", "192.168.1.6"]}
+    assert st("printer")["state"] == "lease" and st("new.lan")["state"] == "missing"
+    assert proxy.dns_state({}, "x.lan", RIPS)["state"] == "unknown"
 
 
 def test_dns_plan():
-    cmds, demo, ch = proxy.dns_plan(DM, "cops.doma", "192.168.1.1", RIPS)
+    cmds, demo, ch = proxy.dns_plan(DM, "media.lan", "192.168.1.1", RIPS)
     assert cmds == ["uci set dhcp.cfg01.ip=192.168.1.1", "uci delete dhcp.cfg02"]   # prepsat, druhy zaznam smazat
     assert [c[0] for c in ch] == ["px.do_dns_move", "px.do_dns_del"]
-    assert proxy.dns_plan(DM, "ok.doma", "192.168.1.1", RIPS) == ([], [], [])        # uz vede na router
-    cmds, _, ch = proxy.dns_plan(DM, "new.doma", "192.168.1.1", RIPS)
+    assert proxy.dns_plan(DM, "ok.lan", "192.168.1.1", RIPS) == ([], [], [])        # uz vede na router
+    cmds, _, ch = proxy.dns_plan(DM, "new.lan", "192.168.1.1", RIPS)
     assert cmds[0] == "s=$(uci add dhcp domain)" and ch[0][0] == "px.do_dns"
 
 

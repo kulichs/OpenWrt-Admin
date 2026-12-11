@@ -276,6 +276,15 @@ The tab shows whether nginx is installed and running, whether uhttpd still runs,
 
 **Home Assistant behind the proxy** needs `http: use_x_forwarded_for: true` and `trusted_proxies: [<router IP>]` in `configuration.yaml`, otherwise it answers 400.
 
+#### Access from the internet (not supported on purpose)
+
+The router proxy stays internal. Publishing services from the router would need a public DNS name (DDNS), certificates (Let's Encrypt, HTTP-01 or DNS-01), HTTPS-only server blocks, a firewall rule opening 80/443, **LuCI separated from the WAN** (otherwise the router login page is the default site on the internet), authentication in front of the services and rate limiting – and every mistake exposes the router itself. That is out of scope; the app instead refuses to save a service while router port 80/443 is reachable from the internet.
+
+Recommended ways:
+- **A proxy on a server** – Nginx Proxy Manager, Caddy or Traefik with a port forward of 80/443 from the router and automatic Let's Encrypt certificates. The router stays closed.
+- **No open ports** – WireGuard on OpenWrt (the internal names such as `jellyfin.docker.lan` then work from outside too), Tailscale, or Cloudflare Tunnel.
+- **Both together** – public names on the server proxy, internal names on the router proxy, and split DNS on the **DNS** tab so that the public name resolves to the internal address at home.
+
 ### Firewall (router)
 
 The **Firewall** tab on the router page reads fw4 (on fw3 – OpenWrt 21.02 and older – it shows a limited read-only overview): `uci show firewall`, the real zone order per interface from `fw4 print` (which zone gets traffic from an interface first) the listening services from `netstat` (or `ss`) and the WAN interface from the default route (`ip route`), so it works whatever the WAN interface is called.
@@ -833,6 +842,15 @@ Záložka ukáže, jestli je nginx nainstalovaný a běží, jestli ještě bě�
 **Ukládání:** když hlavní konfigurace nginx nenastavuje `server_names_hash_bucket_size`, generovaný soubor ho nastaví (64, u dlouhých jmen 128). Služby jsou v `/etc/config/owadmin_proxy` (sekce `owa_px_<id>`), aplikace z nich generuje `/etc/nginx/conf.d/owadmin-proxy.conf` (ručně neupravovat – přepíše se). Náhled → **Použít**: změna uci (zatím bez commitu) → nový soubor → `nginx -t` → `nginx reload` → když nginx běží, `uci commit` (u DNS jména i `dnsmasq reload`). Když test selže nebo nginx spadne, vrátí se původní soubor i uci. Soubor se přidá do `/etc/sysupgrade.conf`. Záloha konfigurace před první změnou dne, záznam do syslogu se jménem uživatele HA.
 
 **Home Assistant za proxy** potřebuje v `configuration.yaml` `http: use_x_forwarded_for: true` a `trusted_proxies: [<IP routeru>]`, jinak vrací 400.
+
+#### Přístup z internetu (záměrně nepodporováno)
+
+Proxy na routeru zůstává interní. Vystavit služby z routeru by vyžadovalo veřejné jméno (DDNS), certifikáty (Let's Encrypt, HTTP-01 nebo DNS-01), server bloky jen přes HTTPS, pravidlo firewallu otevírající 80/443, **oddělení LuCI od WAN** (jinak je přihlášení do routeru výchozí stránkou do internetu), autentizaci před službami a omezení počtu požadavků – a každá chyba vystaví samotný router. To je mimo rozsah aplikace; ta naopak službu neuloží, dokud je port 80/443 routeru dostupný z internetu.
+
+Doporučené cesty:
+- **Proxy na serveru** – Nginx Proxy Manager, Caddy nebo Traefik s přesměrováním 80/443 z routeru a automatickými certifikáty Let's Encrypt. Router zůstane zavřený.
+- **Bez otevřených portů** – WireGuard na OpenWrt (interní jména jako `jellyfin.docker.lan` pak fungují i zvenku), Tailscale nebo Cloudflare Tunnel.
+- **Obojí najednou** – veřejná jména na proxy na serveru, interní na proxy na routeru a split DNS na záložce **DNS**, aby se veřejné jméno doma překládalo na vnitřní adresu.
 
 ### Firewall (router)
 
