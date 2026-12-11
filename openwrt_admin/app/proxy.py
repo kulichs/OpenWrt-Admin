@@ -223,7 +223,8 @@ def allow_list(site: dict, nets: dict[str, dict]) -> list[str]:
 def server_block(site: dict, nets: dict[str, dict]) -> list[str]:
     lines = [f"# {site['id']}", "server {", "    listen 80;", f"    server_name {site['name']};"]
     lines += [f"    allow {a};" for a in allow_list(site, nets)]
-    lines += ["    deny all;", "    location / {", f"        proxy_pass http://{site['ip']}:{site['port']};",
+    lines += ["    deny all;", "    add_header X-Owadmin-Proxy 1 always;   # test z routeru pozna, ze odpovedela proxy, ne LuCI",
+              "    location / {", f"        proxy_pass http://{site['ip']}:{site['port']};",
               "        proxy_http_version 1.1;",
               "        proxy_set_header Host $host;",
               "        proxy_set_header X-Real-IP $remote_addr;",
@@ -308,6 +309,12 @@ def apply_sites(sites: list[dict], op: str, sid: str, d: dict | None = None, ws:
     return [*out, new]
 
 
+def bucket_size(conf: str) -> int:
+    """Velikost bucketu tabulky jmen: 64 staci do ~45 znaku, delsi jmena 128 (mocnina dvou)."""
+    names = re.findall(r"server_name (\S+);", conf)
+    return 128 if any(len(n) > 45 for n in names) else 64
+
+
 def apply_script(cmds: list[str], conf: str, dns_cmds: list[str], msgs: dict[str, str], root: str = "") -> str:
     """Skript pro router: uci (necommitnute) -> novy soubor -> nginx -t -> reload -> bezi? -> commit.
     Pri chybe vrati puvodni soubor, uci revert a skonci kodem 1. Bez bashismu (BusyBox ash).
@@ -325,9 +332,14 @@ def apply_script(cmds: list[str], conf: str, dns_cmds: list[str], msgs: dict[str
         f"[ -f {root}/etc/config/{PKG} ] || touch {root}/etc/config/{PKG}",
         f"{{ {body}; }} || {{ {revert}; echo {q(msgs['reverted'])}; exit 1; }}",
         f'mkdir -p "${{C%/*}}" && if [ -f "$C" ]; then cp "$C" "$B"; else rm -f "$B"; fi',
-        f"cat > \"$C.tmp\" <<'{EOF_MARK}'",
+        # server_names_hash_bucket_size: vychozi 32 na nekterych routerech nestaci (dlouha jmena); nastavit jen kdyz
+        # ho nenastavuje hlavni konfigurace ani jiny soubor v conf.d (jinak "directive is duplicate")
+        'H=; for f in "$NC" "${C%/*}"/*.conf; do [ "$f" = "$C" ] && continue; '
+        'grep -qs "^[^#]*server_names_hash_bucket_size" "$f" && H=1; done',
+        f"{{ [ -n \"$H\" ] || echo 'server_names_hash_bucket_size {bucket_size(conf)};'; cat <<'{EOF_MARK}'",
         conf.rstrip("\n"),
         EOF_MARK,
+        '} > "$C.tmp"',
         'mv "$C.tmp" "$C" || { restore; echo ' + q(msgs["reverted"]) + "; exit 1; }",
         'if ! nginx -t -c "$NC" 2>&1; then restore; echo ' + q(msgs["test_failed"]) + "; exit 1; fi",
         f"{init}/nginx reload >/dev/null 2>&1 || {init}/nginx restart >/dev/null 2>&1",
@@ -345,14 +357,19 @@ def apply_script(cmds: list[str], conf: str, dns_cmds: list[str], msgs: dict[str
 
 def test_cmd(sites: list[dict]) -> str:
     """Router se zepta sam sebe (127.0.0.1 je v allow) s hlavickou Host – projde nginx i sluzba za nim.
-    Vystup: '<jmeno> <kod>' (kod HTTP, nebo 000 = neodpovida)."""
+    Pres nc (BusyBox), protoze wget na OpenWrt (uclient-fetch) vlastni hlavicku Host poslat neumi; wget jen zalozne.
+    Vystup: '<jmeno> <kod>': kod HTTP, 000 = neodpovida, 001 = odpovedel jiny server (LuCI) – jmeno neni v nginx."""
     parts = []
     for s in sites:
         if not (s["enabled"] and s["valid"]):
             continue
         n = q(s["name"])
-        parts.append(f"c=$(wget -S -T 5 -O /dev/null --header {q('Host: ' + s['name'])} http://127.0.0.1/ 2>&1 "
-                     f"| awk '/HTTP\\//{{c=$2}} /HTTP error/{{c=$NF}} END{{print c}}'); echo {n} \"${{c:-000}}\"")
+        req = q(f"GET / HTTP/1.0\\r\\nHost: {s['name']}\\r\\nConnection: close\\r\\n\\r\\n")
+        parts.append(f"r=$(printf %b {req} | nc -w 5 127.0.0.1 80 2>/dev/null | head -40); "
+                     f"[ -n \"$r\" ] || r=$(wget -S -T 5 -O /dev/null --header {q('Host: ' + s['name'])} http://127.0.0.1/ 2>&1); "
+                     "c=$(echo \"$r\" | awk '/^ *HTTP\\/[0-9.]+ [0-9][0-9][0-9]/{print $2; exit} /HTTP error [0-9]/{print $NF; exit}'); "
+                     "[ -n \"$c\" ] && ! echo \"$r\" | grep -qi '^ *x-owadmin-proxy:' && c=001; "
+                     f"echo {n} \"${{c:-000}}\"")
     return "\n".join(parts) or "true"
 
 
@@ -400,6 +417,6 @@ def demo_apply(model: dict[str, dict], info: dict):
                       "net": list(d["nets"])}
 
 
-def demo_test(sites: list[dict]) -> str:
+def demo_test(sites: list[dict]) -> str:  # noqa: D401
     return "\n".join(f"{s['name']} {'000' if s['port'] == 9000 else ('502' if s['port'] % 7 == 0 else '200')}"
                      for s in sites if s["enabled"] and s["valid"])

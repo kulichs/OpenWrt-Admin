@@ -2,6 +2,15 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.33.2
+- **Fix – Proxy:** `could not build server_names_hash, you should increase server_names_hash_bucket_size: 32` with longer names (e.g. `cops.server.doma`) – on some routers nginx uses 32-byte buckets. The generated file now sets `server_names_hash_bucket_size` 64 (128 for names over 45 characters), but only when the main configuration or another `conf.d` file does not set it already (that would be "directive is duplicate").
+- **Fix – Proxy test:** OpenWrt's `wget` (uclient-fetch) cannot send its own `Host` header, so every name showed "no response". The test now sends the request with BusyBox `nc` to 127.0.0.1:80 (`wget` only as a fallback). Every proxied service adds the header `X-Owadmin-Proxy`, so an answer from LuCI (name not loaded in nginx) is reported as such instead of a false "responds".
+- Verified with a real nginx: the whole apply script in a sandbox (long name passes, directive set in the main configuration → not added, a failed test restores the previous file), the test via `nc` without `wget` (200 / 502 / not in nginx). Not yet run on the router itself.
+---
+- **Oprava – Proxy:** `could not build server_names_hash, you should increase server_names_hash_bucket_size: 32` u delších jmen (např. `cops.server.doma`) – na některých routerech má nginx buckety 32 B. Generovaný soubor teď nastaví `server_names_hash_bucket_size` 64 (u jmen nad 45 znaků 128), ale jen když ho nenastavuje hlavní konfigurace ani jiný soubor v `conf.d` (to by bylo „directive is duplicate“).
+- **Oprava – test proxy:** `wget` na OpenWrt (uclient-fetch) neumí poslat vlastní hlavičku `Host`, takže všechna jména hlásila „neodpovídá“. Test teď posílá požadavek přes BusyBox `nc` na 127.0.0.1:80 (`wget` jen záložně). Každá proxovaná služba přidává hlavičku `X-Owadmin-Proxy`, takže odpověď LuCI (jméno se v nginx nenačetlo) se ohlásí jako taková místo falešného „odpovídá“.
+- Ověřeno se skutečným nginx: celý skript zápisu v sandboxu (dlouhé jméno projde, direktiva v hlavní konfiguraci → nepřidá se, selhaný test vrátí předchozí soubor), test přes `nc` bez `wget` (200 / 502 / není v nginx). Na samotném routeru zatím neběželo.
+
 ## 0.33.1
 - **Fix – Proxy:** saving failed on OpenWrt with `open() "/var/lib/nginx/mime.types" failed … uci.conf test failed`. nginx resolves relative includes against the directory of the file given with `-c`; the check used `-c /var/lib/nginx/uci.conf`, but OpenWrt starts nginx with `/etc/nginx/uci.conf` (a link to that file). The check now uses exactly the `-c` of the running nginx (from `/proc/<pid>/cmdline`), falling back to `/etc/nginx/uci.conf` / `nginx.conf`.
 - Verified: the error reproduced with a real nginx (`-c` through `/var/lib/nginx` fails, through the `/etc/nginx` link passes), detection of `-c` from a running nginx, shell test of the apply script. Reported on a real router; the fix itself not yet run there.

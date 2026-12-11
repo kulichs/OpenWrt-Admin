@@ -1196,7 +1196,7 @@
   "px.testing": "Zkouším jména…",
   "px.test_hint": "Router se ptá sám sebe (127.0.0.1) s hlavičkou Host – ověří nginx i službu za ním, ne DNS ani firewall mezi klientem a routerem.",
   "px.t_ok": "odpovídá (HTTP {code})",
-  "px.t_none": "neodpovídá",
+  "px.t_none": "neodpovídá (žádná odpověď HTTP)",
   "px.t_backend": "nginx běží, služba za ním ne (HTTP {code}) – zkontroluj IP a port",
   "px.t_forbidden": "odmítnuto (403) – nginx nepustil 127.0.0.1, nebo odmítla služba",
   "px.t_other": "HTTP {code}",
@@ -1224,5 +1224,7 @@
   "px.note": "Po Použít: uci se změní, ale necommitne; nový soubor pro nginx; nginx -t; reload; když nginx běží, teprve uci commit. Při chybě se vrátí původní soubor i uci.",
   "px.applied": "Proxy uložena, nginx načetl novou konfiguraci.",
   "px.test_failed": "nginx -t konfiguraci odmítl – vráceno, nic se nezměnilo.",
-  "px.not_running": "nginx po reloadu neběží – vrácen původní soubor a nginx restartován, nic se neuložilo."
+  "px.not_running": "nginx po reloadu neběží – vrácen původní soubor a nginx restartován, nic se neuložilo.",
+  "px.t_not_proxy": "odpověděl jiný server (LuCI) – nginx toto jméno nezná, konfigurace proxy se nenačetla",
+  "px.t_not_proxy_short": "není v nginx"
 }

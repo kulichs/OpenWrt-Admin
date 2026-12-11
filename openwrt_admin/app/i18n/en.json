@@ -1188,7 +1188,7 @@
   "px.testing": "Trying the names…",
   "px.test_hint": "The router asks itself (127.0.0.1) with a Host header – this checks nginx and the service behind it, not DNS or the firewall between a client and the router.",
   "px.t_ok": "responds (HTTP {code})",
-  "px.t_none": "no response",
+  "px.t_none": "no response (no HTTP answer)",
   "px.t_backend": "nginx runs, the service behind it does not (HTTP {code}) – check IP and port",
   "px.t_forbidden": "refused (403) – nginx did not let 127.0.0.1 in, or the service refused",
   "px.t_other": "HTTP {code}",
@@ -1216,5 +1216,7 @@
   "px.note": "On Apply: uci is changed but not committed; new nginx file; nginx -t; reload; only if nginx runs, uci commit. On error the original file and uci are restored.",
   "px.applied": "Proxy saved, nginx loaded the new configuration.",
   "px.test_failed": "nginx -t rejected the configuration – reverted, nothing changed.",
-  "px.not_running": "nginx is not running after reload – original file restored and nginx restarted, nothing saved."
+  "px.not_running": "nginx is not running after reload – original file restored and nginx restarted, nothing saved.",
+  "px.t_not_proxy": "another server answered (LuCI) – nginx does not know this name, the proxy configuration is not loaded",
+  "px.t_not_proxy_short": "not in nginx"
 }

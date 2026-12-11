@@ -65,7 +65,7 @@ apk add luci-nginx        # {{ t("px.howto_http") }}
       <td class="small">{% if s.name in known %}✔{% else %}<span class="tag tag-warn" title="{{ t('px.dns_missing') }}">?</span>{% endif %}</td>
       <td>{% if not s.valid %}<span class="tag svc-failed">{{ t("px.invalid") }}</span>
         {% elif not s.enabled %}<span class="tag svc-stopped">{{ t("px.off") }}</span>
-        {% elif test and s.name in test.codes %}{% set c = test.codes[s.name] %}<span class="tag {{ 'svc-running' if c[:1] in ('2', '3') or c == '401' else 'svc-failed' }}">{{ c if c != '000' else t("px.t_none") }}</span>
+        {% elif test and s.name in test.codes %}{% set c = test.codes[s.name] %}<span class="tag {{ 'svc-running' if c[:1] in ('2', '3') or c == '401' else 'svc-failed' }}">{{ t("px.t_none") if c == '000' else t("px.t_not_proxy_short") if c == '001' else c }}</span>
         {% else %}<span class="tag svc-running">{{ t("px.on") }}</span>{% endif %}</td>
       {% if can_edit %}<td class="btns">{% if not pre %}
         <details class="inline-edit"><summary class="small">{{ t("dhcp.edit") }}</summary>

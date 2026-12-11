@@ -6,6 +6,7 @@
     {% set c = test.codes.get(s.name, "000") %}
     <li><span class="mono">{{ s.name }}</span> –
       {% if c == "000" %}<span class="err">⛔ {{ t("px.t_none") }}</span>
+      {% elif c == "001" %}<span class="err">⛔ {{ t("px.t_not_proxy") }}</span>
       {% elif c in ("502", "504") %}<span class="err">⛔ {{ t("px.t_backend", code=c) }}</span>
       {% elif c == "403" %}<span class="err">⚠ {{ t("px.t_forbidden") }}</span>
       {% elif c[:1] in ("2", "3") or c == "401" %}<span class="warn" style="color:var(--good)">✔ {{ t("px.t_ok", code=c) }}</span>

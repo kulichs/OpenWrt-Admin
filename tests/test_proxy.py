@@ -69,6 +69,7 @@ def test_render_conf():
     assert blk.index("allow 192.168.1.0/24;") < blk.index("allow 192.168.10.0/24;") < blk.index("allow 127.0.0.1;") \
         < blk.index("deny all;")
     assert "Upgrade $http_upgrade" in blk and "$owa_connection_upgrade" in blk
+    assert "add_header X-Owadmin-Proxy 1 always;" in blk                # test pozna proxy od LuCI
 
 
 def test_check_site():
@@ -97,6 +98,23 @@ def test_exposure():
     fw = {"zones": [{}], "services": [], "warns": [{"key": "fw.w_wan_input"}], "wan_zone": "host"}
     assert proxy.exposure(fw, T) == ["px.err_wan_input zone=host"]
     assert proxy.exposure(None, T) == []
+
+
+def test_test_cmd_shell(tmp_path):
+    """Test z routeru: nc s hlavickou Host; bez hlavicky X-Owadmin-Proxy = odpovedel jiny server (001)."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "nc").write_text('#!/bin/sh\nreq=$(cat)\ncase "$req" in\n'
+                         '  *"Host: a.lan"*) printf "HTTP/1.1 200 OK\\r\\nX-Owadmin-Proxy: 1\\r\\n\\r\\nHTTP/1.1 999 body\\n" ;;\n'
+                         '  *"Host: b.lan"*) printf "HTTP/1.1 502 Bad Gateway\\r\\nx-owadmin-proxy: 1\\r\\n\\r\\n" ;;\n'
+                         '  *"Host: c.lan"*) printf "HTTP/1.1 200 OK\\r\\nServer: luci\\r\\n\\r\\n" ;;\nesac\n')
+    (b / "wget").write_text("#!/bin/sh\nexit 4\n")
+    for f in ("nc", "wget"):
+        (b / f).chmod(0o755)
+    sites = [{"name": n, "enabled": True, "valid": True} for n in ("a.lan", "b.lan", "c.lan", "d.lan")]
+    r = subprocess.run(["sh", "-c", proxy.test_cmd(sites)], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "PATH": f"{b}:{os.environ['PATH']}"})
+    assert proxy.parse_test(r.stdout) == {"a.lan": "200", "b.lan": "502", "c.lan": "001", "d.lan": "000"}
 
 
 def test_parse_test():
@@ -150,6 +168,7 @@ def test_script_ok(box):
     r, log = box(script(box, dns=True), NGX_T="1", PIDOF_OK="1")
     assert r.returncode == 0 and "PX_OK" in r.stdout, r.stdout + r.stderr
     assert "server_name a.docker.lan;" in box.conf.read_text()
+    assert box.conf.read_text().startswith("server_names_hash_bucket_size 64;")   # hlavni konfigurace ho nema
     assert log.index("set owadmin_proxy.owa_px_00000001=site") < log.index("nginx reload") \
         < log.index("commit owadmin_proxy") < log.index("commit dhcp") < log.index("dnsmasq reload")
     assert "revert" not in log and not (box.root / "tmp/owadmin-proxy.bak").exists()
@@ -158,6 +177,20 @@ def test_script_ok(box):
     assert proxy.CONF in (box.root / "etc/sysupgrade.conf").read_text()
     r, _ = box(script(box), NGX_T="1", PIDOF_OK="1")                  # podruhe radek do sysupgrade.conf nepribude
     assert (box.root / "etc/sysupgrade.conf").read_text().count(proxy.CONF) == 1
+
+
+def test_script_bucket_already_set(box):
+    (box.root / "var/lib/nginx/uci.conf").write_text("http { gzip on; server_names_hash_bucket_size 128;\n include conf.d/*.conf; }\n")
+    r, _ = box(script(box), NGX_T="1", PIDOF_OK="1")
+    assert r.returncode == 0 and "server_names_hash_bucket_size" not in box.conf.read_text()   # jinak "is duplicate"
+    (box.root / "var/lib/nginx/uci.conf").write_text("http { # server_names_hash_bucket_size 128;\n }\n")
+    box(script(box), NGX_T="1", PIDOF_OK="1")
+    assert box.conf.read_text().startswith("server_names_hash_bucket_size")      # zakomentovane se nepocita
+
+
+def test_bucket_size():
+    assert proxy.bucket_size(proxy.render_conf([site(1, "cops.server.doma")], NETS)) == 64
+    assert proxy.bucket_size(proxy.render_conf([site(1, "a" * 40 + ".server.doma")], NETS)) == 128
 
 
 def test_script_nginx_test_fails(box):
