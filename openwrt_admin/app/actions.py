@@ -81,7 +81,13 @@ def update_cmd(pkg: str, header: str = "== Upgradable ==") -> str:
     return f"apk update 2>&1 || exit 1; echo; echo {shlex.quote(header)}; apk list --upgradable 2>&1"
 
 
-def upgrade_cmd(pkg: str, uptodate: str = "Everything is up to date.") -> str:
+def upgrade_cmd(pkg: str, uptodate: str = "Everything is up to date.", only: list[str] | None = None) -> str:
+    """Upgrade balicku; only = jen vybrane (apk upgrade <balicky> / opkg upgrade <balicky>, jmena overena volajicim)."""
+    if only:
+        names = " ".join(shlex.quote(n) for n in only)
+        if pkg == "opkg":
+            return f"opkg update >/dev/null 2>&1; opkg upgrade {names} 2>&1"
+        return f"apk update >/dev/null 2>&1; apk upgrade {names} 2>&1"
     if pkg == "opkg":
         return ("opkg update >/dev/null 2>&1; P=$(opkg list-upgradable | cut -d' ' -f1); "
                 f"[ -z \"$P\" ] && {{ echo {shlex.quote(uptodate)}; exit 0; }}; opkg upgrade $P 2>&1")
@@ -92,8 +98,9 @@ async def pkg_update(cfg: APConfig, key, pkg: str, t) -> Result:
     return await run(cfg, key, update_cmd(pkg, t("msg.upgradable_header")), timeout=120, t=t)
 
 
-async def pkg_upgrade(cfg: APConfig, key, pkg: str, t) -> Result:
-    return await run(cfg, key, upgrade_cmd(pkg, t("msg.up_to_date")), timeout=900, t=t)
+async def pkg_upgrade(cfg: APConfig, key, pkg: str, t, only: list[str] | None = None) -> Result:
+    return await run(cfg, key, upgrade_cmd(pkg, t("msg.up_to_date"), only), timeout=900, t=t,
+                     **({"summary": "upgrade " + " ".join(only)} if only else {}))
 
 
 # ---------------------------------------------------------------- SSID

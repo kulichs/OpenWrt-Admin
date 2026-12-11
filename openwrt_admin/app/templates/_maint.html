@@ -10,10 +10,26 @@
     <p class="err">{{ upd.error }}</p>
     {% elif upd.count %}
     <p><span class="warn">{{ t("upd.count", n=upd.count) }}</span> <span class="muted small">· {{ t("upd.checked", ago=(upd.checked | ago)) }}</span></p>
+    {% set sel = can_edit and ap.online %}
+    <form id="upd-form" hx-post="{{ base }}/ap/{{ ap.name | urlencode }}/pkg-upgrade" hx-target="#upd-out" hx-disabled-elt="find button"
+          hx-confirm="{{ t('upd.confirm_selected', ap=ap.name) }}">
+    <input type="hidden" name="selected" value="1">
     <table class="list">
-      <thead><tr><th>{{ t("upd.package") }}</th><th>{{ t("upd.installed") }}</th><th>{{ t("upd.available") }}</th></tr></thead>
-      {% for p in upd.pkgs %}<tr><td class="mono">{{ p.name }}</td><td class="mono muted">{{ p.old }}</td><td class="mono">{{ p.new }}</td></tr>{% endfor %}
+      <thead><tr>{% if sel %}<th><input type="checkbox" checked title="{{ t('upd.all') }}"
+            onclick="this.closest('form').querySelectorAll('input[name=pkg]').forEach(c => c.checked = this.checked)"></th>{% endif %}
+        <th>{{ t("upd.package") }}</th><th>{{ t("upd.installed") }}</th><th>{{ t("upd.available") }}</th></tr></thead>
+      {% for p in upd.pkgs %}{% set risky = p.name is risky_pkg %}
+      <tr>{% if sel %}<td><input type="checkbox" name="pkg" value="{{ p.name }}" {{ '' if risky else 'checked' }}></td>{% endif %}
+        <td class="mono">{{ p.name }}{% if risky %} <span class="tag tag-warn" title="{{ t('upd.risky_title') }}">{{ t("upd.risky") }}</span>{% endif %}</td>
+        <td class="mono muted">{{ p.old }}</td><td class="mono">{{ p.new }}</td></tr>{% endfor %}
     </table>
+    {% if sel %}
+    <div class="btns"><button type="submit" class="warnbtn">{{ t("upd.upgrade_selected") }}</button>
+      <span class="htmx-indicator muted">{{ t("ap.running") }}</span></div>
+    <p class="muted small">{{ t("upd.select_hint", pkg=(ap.pkg or "apk")) }}</p>
+    {% endif %}
+    </form>
+    <div id="upd-out" hx-preserve="true"></div>
     {% else %}
     <p><span class="sig good">{{ t("upd.none") }}</span> <span class="muted small">· {{ t("upd.checked", ago=(upd.checked | ago)) }}</span></p>
     {% endif %}

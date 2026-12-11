@@ -1228,5 +1228,12 @@
   "px.t_cannot": "cannot test from the router: no nc and the name does not point to the router in DNS (fix DNS → router, or check in a browser)",
   "px.stale": "The nginx file on the router does not match the services in the table (from an older app version, edited by hand, or missing) – nginx may run with a different configuration.",
   "px.regen": "Regenerate",
-  "px.do_regen": "Regenerate /etc/nginx/conf.d/owadmin-proxy.conf from the service table"
+  "px.do_regen": "Regenerate /etc/nginx/conf.d/owadmin-proxy.conf from the service table",
+  "upd.upgrade_selected": "Upgrade selected",
+  "upd.err_none": "No package selected (or they are no longer upgradable – check for updates again).",
+  "upd.confirm_selected": "Upgrade the selected packages on {ap}? It may take several minutes and use overlay space.",
+  "upd.all": "Select all / none",
+  "upd.risky": "kernel",
+  "upd.risky_title": "Tied to the kernel or the base system (kmod-…, base-files…) – do not upgrade it on its own, a kmod must match the kernel. Unticked by default; done with the whole firmware (sysupgrade).",
+  "upd.select_hint": "Upgrades only the ticked ones ({pkg} upgrade <packages>); dependencies that need a newer version are upgraded with them."
 }

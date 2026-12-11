@@ -2,6 +2,13 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.34.0
+- **Upgrade only selected packages:** the update list on the device page has checkboxes and **Upgrade selected** (`apk upgrade <packages>` / `opkg upgrade <packages>`, needed dependencies come along). Packages tied to the kernel or base system (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`, `netifd`…) are marked and unticked by default. Only names from the last check are accepted (validated on the server, quoted); upgrading everything from the device actions is unchanged. Audit entry in the device syslog lists the packages.
+- Verified: selection and command tests (unknown / malicious names dropped), demo UI, roles. `apk upgrade <packages>` upgrades only the listed packages plus needed dependencies (apk-upgrade(8)); not yet run on a device.
+---
+- **Upgrade jen vybraných balíčků:** seznam aktualizací na stránce zařízení má zaškrtávátka a **Aktualizovat vybrané** (`apk upgrade <balíčky>` / `opkg upgrade <balíčky>`, potřebné závislosti jdou s nimi). Balíčky svázané s jádrem nebo základem systému (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`, `netifd`…) jsou označené a ve výchozím stavu nezaškrtnuté. Přijmou se jen jména z poslední kontroly (ověření na serveru, uvozovky); upgrade všeho z akcí zařízení beze změny. Záznam v syslogu zařízení vyjmenuje balíčky.
+- Ověřeno: testy výběru a příkazu (neznámá / útočná jména se zahodí), demo, role. `apk upgrade <balíčky>` aktualizuje jen vyjmenované balíčky a potřebné závislosti (apk-upgrade(8)); na zařízení zatím neběželo.
+
 ## 0.33.7
 - **Fix – Proxy:** "Regenerate" was offered forever. The section marker of the file fingerprint (`@@confmd5`) contained a digit, which the parser did not accept – the fingerprint was glued to the configuration path ("/etc/nginx/uci.conf@@confmd5…") and the file always looked missing. Marker renamed, the parser accepts digits; regression test with the real read output.
 ---

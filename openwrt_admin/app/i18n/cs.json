@@ -1236,5 +1236,12 @@
   "px.t_cannot": "nejde otestovat z routeru: chybí nc a jméno v DNS nevede na router (oprav DNS → router, nebo ověř v prohlížeči)",
   "px.stale": "Soubor pro nginx na routeru neodpovídá službám v tabulce (je ze starší verze aplikace, ručně upravený, nebo chybí) – nginx může běžet s jinou konfigurací.",
   "px.regen": "Přegenerovat",
-  "px.do_regen": "Přegenerovat /etc/nginx/conf.d/owadmin-proxy.conf podle tabulky služeb"
+  "px.do_regen": "Přegenerovat /etc/nginx/conf.d/owadmin-proxy.conf podle tabulky služeb",
+  "upd.upgrade_selected": "Aktualizovat vybrané",
+  "upd.err_none": "Nevybral jsi žádný balíček (nebo už nejsou k aktualizaci – zkontroluj aktualizace znovu).",
+  "upd.confirm_selected": "Aktualizovat vybrané balíčky na {ap}? Může to trvat několik minut a zabrat místo na overlay.",
+  "upd.all": "Vybrat vše / nic",
+  "upd.risky": "jádro",
+  "upd.risky_title": "Patří k jádru nebo základu systému (kmod-…, base-files…) – samostatně ho neaktualizuj, kmod musí sedět k jádru. Ve výchozím stavu nevybráno; řeší se celým firmwarem (sysupgrade).",
+  "upd.select_hint": "Aktualizuje jen zaškrtnuté ({pkg} upgrade <balíčky>); závislosti, které potřebují novější verzi, se aktualizují s nimi."
 }

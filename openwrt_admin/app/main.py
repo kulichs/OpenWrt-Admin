@@ -1558,6 +1558,7 @@ templates.env.filters.update(band=fmt_band, bytes=fmt_bytes, duration=fmt_durati
 templates.env.filters["speed"] = lambda mbps: (f"{mbps / 1000:g} Gb/s" if mbps >= 1000 else f"{mbps} Mb/s") if mbps else "–"
 templates.env.filters["left"] = lambda ts: max(0, int(ts - time.time()))  # zbyva sekund
 templates.env.filters["bps"] = statsmod.fmt_bps
+templates.env.tests["risky_pkg"] = maint.is_risky   # balicky svazane s jadrem (kmod-…) – nevybirat automaticky
 templates.env.filters["ms"] = lambda v: "–" if v is None else (f"{v:.1f} ms" if v < 10 else f"{v:.0f} ms")
 def new_hours() -> int:
     """Jak dlouho ma zarizeni stitek „nove“ (volba new_device_hours, 0 = nikdy)."""
@@ -3324,7 +3325,7 @@ def result(request: Request, title: str, r: actions.Result):
     return render(request, "_result.html", title=title, ok=r.ok, output=r.output)
 
 
-async def ap_action(request: Request, name: str, title: str, fn, demo_text: str):
+async def ap_action(request: Request, name: str, title: str, fn, demo_text: str):  # noqa: C901
     require_htmx(request)
     t = request.state.t
     if request.state.user["role"] != "full":
@@ -3375,10 +3376,20 @@ async def ap_pkg_update(request: Request, name: str):
 
 @app.post("/ap/{name}/pkg-upgrade", response_class=HTMLResponse)
 async def ap_pkg_upgrade(request: Request, name: str):
+    """Upgrade balicku: vse (tlacitko v akcich), nebo jen vybrane z prehledu aktualizaci (pole `pkg`)."""
     t = request.state.t
+    form = await request.form()
+    wanted = [str(x) for x in form.getlist("pkg")]
+    only: list[str] | None = None
+    if wanted or form.get("selected") == "1":
+        ap = store.ap(name)
+        only = maint.select_pkgs(wanted, (store.updates.get(ap.name) or {}).get("pkgs") or [])
+        if not only:
+            require_htmx(request)
+            return result(request, t("upd.upgrade_selected"), actions.Result(False, t("upd.err_none")))
 
     async def fn(cfg, key, ap, t):
-        r = await actions.pkg_upgrade(cfg, key, ap.pkg or "apk", t)
+        r = await actions.pkg_upgrade(cfg, key, ap.pkg or "apk", t, only)
         asyncio.create_task(store.poll())  # overlay se zmenil
 
         async def recheck():
@@ -3386,6 +3397,9 @@ async def ap_pkg_upgrade(request: Request, name: str):
             await store.check_one(ap)
         asyncio.create_task(recheck())
         return r
+    if only:
+        demo = "\n".join(f"({i}/{len(only)}) Upgrading {n}" for i, n in enumerate(only, 1)) + f"\nOK: {len(only)} packages (demo)"
+        return await ap_action(request, name, t("upd.upgrade_selected") + ": " + ", ".join(only), fn, demo)
     return await ap_action(request, name, t("ap.upgrade"), fn,
                            "(1/2) Upgrading hostapd-utils\n(2/2) Upgrading libubox20251010\nOK: 2 packages (demo)")
 

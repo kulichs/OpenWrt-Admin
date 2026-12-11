@@ -40,3 +40,25 @@ def test_second_change_refused_while_armed(client, monkeypatch):
     assert not second.ok and "safe.busy" in second.output
     assert not r1.ok and main.armed_left("AP-Living") > 0     # nepotvrzena: drzet do navratu na zarizeni
     main.store.armed.clear()
+
+
+def test_upgrade_selected_cmd_and_selection():
+    from app import actions, maint
+    avail = [{"name": "dnsmasq-full"}, {"name": "kmod-wireguard"}, {"name": "hostapd-utils"}]
+    assert maint.select_pkgs(["hostapd-utils", "dnsmasq-full", "evil;reboot", "nope"], avail) == ["dnsmasq-full", "hostapd-utils"]
+    assert actions.upgrade_cmd("apk", only=["dnsmasq-full", "hostapd-utils"]).endswith("apk upgrade dnsmasq-full hostapd-utils 2>&1")
+    assert actions.upgrade_cmd("opkg", only=["a+b"]).endswith("opkg upgrade a+b 2>&1")
+    assert actions.upgrade_cmd("apk") == "apk update >/dev/null 2>&1; apk upgrade 2>&1"      # vse beze zmeny
+    assert maint.is_risky("kmod-wireguard") and maint.is_risky("base-files") and not maint.is_risky("kmodx")
+
+
+def test_upgrade_selected_ui(client):
+    from conftest import hdr, text
+    page = client.get("/ap/AP-Living", headers=hdr(htmx=False)).text
+    assert 'name="pkg" value="hostapd-utils"' in page and "pkg-upgrade" in page
+    r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr(), data={"selected": "1", "pkg": ["hostapd-utils", "x;reboot"]})
+    assert "Upgrading hostapd-utils" in r.text and "libubox" not in r.text and "reboot" not in r.text
+    r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr(), data={"selected": "1"})
+    assert "Nevybral" in text(r.text)
+    r = client.post("/ap/AP-Living/pkg-upgrade", headers=hdr("reader"), data={"selected": "1", "pkg": "hostapd-utils"})
+    assert "oprávnění" in text(r.text)

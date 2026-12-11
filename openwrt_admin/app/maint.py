@@ -33,6 +33,22 @@ def check_cmd(pkg: str) -> str:
     return "apk update -q >/dev/null 2>&1; apk list --upgradable 2>/dev/null"
 
 
+PKGNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+# balicky svazane s jadrem / zakladem systemu: samostatne je neaktualizovat (kmod musi sedet k jadru), jen celym firmwarem
+RISKY_RE = re.compile(r"^(kmod-.*|kernel|base-files|libc|musl|procd|ubus|ubusd|netifd|apk-.*|opkg|busybox)$")
+
+
+def is_risky(name: str) -> bool:
+    return bool(RISKY_RE.match(name or ""))
+
+
+def select_pkgs(wanted: list[str], available: list[dict]) -> list[str]:
+    """Vybrane balicky z formulare -> jen ty, ktere jsou opravdu k aktualizaci (a maji platne jmeno), v poradi seznamu."""
+    known = {p["name"] for p in available}
+    want = set(wanted)
+    return [p["name"] for p in available if p["name"] in want and p["name"] in known and PKGNAME_RE.match(p["name"])]
+
+
 APK_RE = re.compile(r"^(\S+)\s.*upgradable from:\s*(\S+?)\]?\s*$")
 OPKG_RE = re.compile(r"^(\S+) - (\S+) - (\S+)\s*$")
 
