@@ -37,6 +37,7 @@ READ_CMD = r"""echo @@nginx; command -v nginx >/dev/null 2>&1 && { nginx -v 2>&1
 echo @@pids; for p in nginx uhttpd; do pidof $p >/dev/null 2>&1 && echo $p; done
 echo @@main; for f in /etc/nginx/uci.conf /var/lib/nginx/uci.conf /etc/nginx/uci.conf.template /etc/nginx/nginx.conf; do [ -f $f ] && echo "$f $(grep -c 'conf\.d/\*\.conf' $f)"; done
 echo @@nc; @NC@; echo "$NC"
+echo @@confmd5; [ -f /etc/nginx/conf.d/owadmin-proxy.conf ] && grep -v '^server_names_hash_bucket_size' /etc/nginx/conf.d/owadmin-proxy.conf | md5sum | cut -c1-32
 echo @@uci; uci -q show owadmin_proxy
 echo @@net; uci -q show network | grep -E '^network\.[A-Za-z0-9_]+(=interface|\.(proto|ipaddr|netmask|device)=)'
 echo @@end
@@ -118,7 +119,8 @@ def build(text: str) -> dict:
         next((m for m in mains if m["path"] == "/etc/nginx/uci.conf.template"), None) or \
         next((m for m in mains if m["path"] == "/etc/nginx/nginx.conf"), None)
     m = re.search(r"nginx/([\d.]+)", ver)
-    return {"ts": time.time(), "installed": bool(ver), "version": m.group(1) if m else "",
+    md5 = "".join(sec.get("confmd5", [])).strip()
+    return {"ts": time.time(), "installed": bool(ver), "conf_md5": md5 if re.fullmatch(r"[0-9a-f]{32}", md5) else "", "version": m.group(1) if m else "",
             "running": "nginx" in pids, "uhttpd": "uhttpd" in pids,
             "confd": active["includes"] if active else None, "main": nc or (active["path"] if active else ""),
             "sites": sites, "_nets": nets, "nets": internal_nets(nets),
@@ -186,6 +188,18 @@ def check_site(model: dict, name: str, ip: str, port, nets: list[str], sid: str 
     if "." not in n:
         warns.append(t("px.warn_bare", name=n))
     return errs, warns, {"name": n, "ip": a, "port": p, "nets": sel}
+
+
+def conf_stale(model: dict) -> bool:
+    """Soubor na routeru se lisi od toho, co by aplikace vygenerovala ted (starsi verze aplikace, rucni uprava,
+    chybi) – proxy pak muze bezet s jinou konfiguraci, nez ukazuje tabulka."""
+    import hashlib
+    if not model.get("installed") or "sites" not in model:
+        return False
+    want = render_conf(model["sites"], model.get("nets", {}))
+    if not model.get("conf_md5"):
+        return any(s["enabled"] and s["valid"] for s in model["sites"])
+    return hashlib.md5(want.encode()).hexdigest() != model["conf_md5"]
 
 
 def precheck(model: dict, t) -> list[str]:
@@ -329,6 +343,8 @@ def apply_sites(sites: list[dict], op: str, sid: str, d: dict | None = None, ws:
     out = [dict(s) for s in sites]
     if op == "px_del":
         return [s for s in out if s["id"] != sid]
+    if op == "px_regen":
+        return out
     if op == "px_toggle":
         for s in out:
             if s["id"] == sid:
@@ -393,6 +409,7 @@ def test_cmd(sites: list[dict], via_name: set[str] | None = None) -> str:
     """Router se zepta sam sebe – projde nginx i sluzba za nim. Vystup '<jmeno> <kod>': kod HTTP, 000 = neodpovida,
     001 = odpovedel jiny server (LuCI, jmeno neni v nginx), 002 = nejde otestovat (neni nc a jmeno nevede na router).
     1) nc na 127.0.0.1:80 s hlavickou Host (nejpresnejsi, pozna i odpoved LuCI) – BusyBox na OpenWrt ho mit nemusi.
+       Vstup se drzi otevreny (sleep): BusyBox nc po konci stdin skonci driv, nez prijde odpoved.
     2) jinak wget (uclient-fetch) na http://<jmeno>/ – jen kdyz jmeno v DNS routeru vede na router (via_name);
        uclient-fetch hlavicku Host prepsat neumi a pri chybe pise 'HTTP error <kod>'."""
     parts = []
@@ -406,13 +423,13 @@ def test_cmd(sites: list[dict], via_name: set[str] | None = None) -> str:
                    "c=$(echo \"$r\" | awk '/HTTP error [0-9]/{print $NF; exit}')")
         else:
             alt = "c=002"
-        parts.append("r=; c=; if command -v nc >/dev/null 2>&1; then "
-                     f"r=$(printf %b {req} | nc -w 5 127.0.0.1 80 2>/dev/null | head -40); fi; "
+        parts.append("( r=; c=; if command -v nc >/dev/null 2>&1; then "
+                     f"r=$({{ printf %b {req}; sleep 3; }} | nc -w 5 127.0.0.1 80 2>/dev/null | head -40); fi; "
                      "if [ -n \"$r\" ]; then "
                      "c=$(echo \"$r\" | awk '/^ *HTTP\\/[0-9.]+ [0-9][0-9][0-9]/{print $2; exit}'); "
                      "[ -n \"$c\" ] && ! echo \"$r\" | grep -qi '^ *x-owadmin-proxy:' && c=001; "
-                     f"else {alt}; fi; echo {n} \"${{c:-000}}\"")
-    return "\n".join(parts) or "true"
+                     f"else {alt}; fi; echo {n} \"${{c:-000}}\" ) &")
+    return "\n".join([*parts, "wait"]) if parts else "true"   # jmena paralelne (kazde ceka az ~5 s)
 
 
 def parse_test(out: str) -> dict[str, str]:
@@ -441,9 +458,9 @@ DEMO_UCI = {
 }
 
 
-def demo_text(model: dict[str, dict]) -> str:
+def demo_text(model: dict[str, dict], conf_md5: str = "") -> str:
     return ("@@nginx\nnginx version: nginx/1.26.3\n@@pids\nnginx\n@@main\n/etc/nginx/uci.conf 1\n/var/lib/nginx/uci.conf 1\n"
-            f"/etc/nginx/uci.conf.template 1\n@@nc\n/etc/nginx/uci.conf\n@@uci\n{dhcpmod.to_uci_pkg(model, PKG)}\n@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
+            f"/etc/nginx/uci.conf.template 1\n@@nc\n/etc/nginx/uci.conf\n@@confmd5\n{conf_md5}\n@@uci\n{dhcpmod.to_uci_pkg(model, PKG)}\n@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
 
 
 def demo_apply(model: dict[str, dict], info: dict):

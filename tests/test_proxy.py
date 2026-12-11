@@ -338,3 +338,29 @@ def test_test_cmd_without_nc(tmp_path):
     r = subprocess.run([shutil.which("sh"), "-c", cmd], capture_output=True, text=True, timeout=30,
                        env={"PATH": str(b)})
     assert proxy.parse_test(r.stdout) == {"a.lan": "200", "b.lan": "502", "c.lan": "000", "d.lan": "002"}, r.stderr
+
+
+def test_conf_md5_matches_router_file(box):
+    """Otisk souboru tak, jak ho cte READ_CMD na routeru (bez radku s bucketem), = otisk render_conf."""
+    import hashlib
+    box(script(box), NGX_T="1", PIDOF_OK="1")
+    r = subprocess.run(["sh", "-c", f"grep -v '^server_names_hash_bucket_size' {box.conf} | md5sum | cut -c1-32"],
+                       capture_output=True, text=True)
+    conf = proxy.render_conf([site(1, "a.docker.lan")], NETS)
+    assert r.stdout.strip() == hashlib.md5(conf.encode()).hexdigest()
+    m = {"installed": True, "sites": [site(1, "a.docker.lan")], "nets": NETS, "conf_md5": r.stdout.strip()}
+    assert not proxy.conf_stale(m)
+    assert proxy.conf_stale({**m, "conf_md5": "0" * 32}) and proxy.conf_stale({**m, "conf_md5": ""})
+    assert not proxy.conf_stale({**m, "sites": [], "conf_md5": ""})      # zadna sluzba, zadny soubor = v poradku
+
+
+def test_ui_regen(client):
+    client.get("/ap/Router/proxy/body", headers=hdr(htmx=False))
+    main.store.px_demo_md5 = "0" * 32                                   # "starsi verze" souboru
+    main.store.px = None
+    page = client.get("/ap/Router/proxy/body", headers=hdr(htmx=False)).text
+    assert '"op": "px_regen"' in page
+    r = preview(client, op="px_regen")
+    assert "server_name jellyfin.docker.lan;" in r.text
+    client.post("/services/apply", headers=hdr(), data={"token": r.text.split('name="token" value="')[1].split('"')[0]})
+    assert '"op": "px_regen"' not in client.get("/ap/Router/proxy/body", headers=hdr(htmx=False)).text

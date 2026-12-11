@@ -2,6 +2,20 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.33.6
+- **Proxy – outdated nginx file:** the file on the router is only rewritten on a change, so after an app update it could still be from an older version (e.g. without the `X-Owadmin-Proxy` header the test relies on, added in 0.33.2). The app now compares the file on the router (md5, without the bucket line) with what it would generate now; on a difference the State panel shows a warning with **Regenerate** (preview → Apply, no uci change, the usual `nginx -t` / reload / rollback).
+- Verified: the router-side fingerprint equals the generated one (shell), demo (outdated → Regenerate → OK). On the router: `nc` with the open input answers 200 (confirmed by the user).
+---
+- **Proxy – zastaralý soubor pro nginx:** soubor na routeru se přepisuje jen při změně, takže po aktualizaci aplikace mohl zůstat ze starší verze (např. bez hlavičky `X-Owadmin-Proxy`, na kterou spoléhá test, přidané v 0.33.2). Aplikace teď porovná soubor na routeru (md5, bez řádku s bucketem) s tím, co by vygenerovala teď; při rozdílu ukáže v panelu Stav upozornění s tlačítkem **Přegenerovat** (náhled → Použít, beze změny uci, obvyklé `nginx -t` / reload / návrat).
+- Ověřeno: otisk na routeru = otisk vygenerovaného souboru (shell), demo (zastaralý → Přegenerovat → OK). Na routeru: `nc` s otevřeným vstupem odpovídá 200 (ověřil uživatel).
+
+## 0.33.5
+- **Fix – Proxy test via `nc`:** BusyBox `nc` exits as soon as its input ends, before nginx answers, so the test got nothing even though `nc` was present. The input is now kept open for a moment (`{ printf …; sleep 3; } | nc -w 5 …`), and all names are tested in parallel (a few seconds in total).
+- Verified with a real nginx (parallel run: name not in nginx → 001, proxied name → answer from behind the proxy). On the router: `nc` is present and `wget http://<name>/` goes through the proxy (reported by the user).
+---
+- **Oprava – test proxy přes `nc`:** BusyBox `nc` skončí hned, jak mu dojde vstup, dřív než nginx odpoví – test proto nedostal nic, i když `nc` na routeru je. Vstup se teď chvíli drží otevřený (`{ printf …; sleep 3; } | nc -w 5 …`) a všechna jména se testují paralelně (celkem pár sekund).
+- Ověřeno se skutečným nginx (paralelně: jméno mimo nginx → 001, proxované jméno → odpověď ze služby za proxy). Na routeru: `nc` je a `wget http://<jméno>/` jde přes proxy (ověřil uživatel).
+
 ## 0.33.4
 - **Fix – Proxy test:** on OpenWrt 25 every name showed "no response" although the proxy worked in a browser. BusyBox there may come without `nc`, and `wget` (uclient-fetch) cannot override the `Host` header. Without `nc` the router now asks for `http://<name>/` itself – only when the name points to the router in DNS, so the request goes through nginx just like from a browser (`HTTP error <code>` is read from uclient-fetch). When the name points elsewhere and there is no `nc`, the test says it cannot test instead of a false "no response".
 - Verified: shell test with a fake `wget` and no `nc` (200 / 502 / no response / cannot test), the `nc` path unchanged. Reported from a real router (browser OK, test failing); the fix itself not yet run there.

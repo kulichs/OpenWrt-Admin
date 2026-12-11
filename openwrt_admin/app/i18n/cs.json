@@ -1233,5 +1233,8 @@
   "px.dns_lease": "Jméno {name} zná router z DHCP (zápůjčka nebo rezervace) a vede na to zařízení – na router ho přesměrovat nejde. Použij v proxy jiné jméno.",
   "px.dns_was_other": "{name} teď v DNS vede na {old} – mimo proxy (např. NPM na serveru). Po uložení povede na router ({ip}); služba na {old} na tomto jméně přestane být dostupná přímo.",
   "px.do_dns_move": "DNS: {name} {old} → {ip} (router)",
-  "px.t_cannot": "nejde otestovat z routeru: chybí nc a jméno v DNS nevede na router (oprav DNS → router, nebo ověř v prohlížeči)"
+  "px.t_cannot": "nejde otestovat z routeru: chybí nc a jméno v DNS nevede na router (oprav DNS → router, nebo ověř v prohlížeči)",
+  "px.stale": "Soubor pro nginx na routeru neodpovídá službám v tabulce (je ze starší verze aplikace, ručně upravený, nebo chybí) – nginx může běžet s jinou konfigurací.",
+  "px.regen": "Přegenerovat",
+  "px.do_regen": "Přegenerovat /etc/nginx/conf.d/owadmin-proxy.conf podle tabulky služeb"
 }

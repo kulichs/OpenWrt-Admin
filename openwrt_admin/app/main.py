@@ -173,6 +173,7 @@ class Store:
         self.vl: dict | None = None                     # prehled VLAN (router + AP)
         self.px: dict | None = None                     # reverse proxy na routeru (proxy.build)
         self.px_test: dict | None = None                # posledni test jmen z routeru {ts, codes}
+        self.px_demo_md5: str | None = None             # demo: otisk "souboru na routeru"
         self.px_demo: dict = {k: dict(v) for k, v in pxmod.DEMO_UCI.items()}   # demo: uci owadmin_proxy
         self.demo_net_cmds: list[str] = []              # demo: uci prikazy pruvodce siti (network/dhcp/firewall)
         self.demo_ap_cmds: dict[str, list[str]] = {}    # demo: VLAN pridane / odebrane na AP
@@ -728,7 +729,11 @@ class Store:
         if not r or (not force and self.px and time.time() - self.px["ts"] < max_age):
             return
         if self.opts.get("demo"):
-            self.px = pxmod.build(pxmod.demo_text(self.px_demo))
+            m = pxmod.build(pxmod.demo_text(self.px_demo))   # demo: soubor na "routeru" = posledni ulozeny stav
+            if self.px_demo_md5 is None:
+                self.px_demo_md5 = hashlib.md5(pxmod.render_conf(m["sites"], m["nets"]).encode()).hexdigest()
+            m["conf_md5"] = self.px_demo_md5
+            self.px = m
             return
         if not r.online:
             self.px = {"ts": time.time(), "error": r.error or "offline"}
@@ -2029,6 +2034,7 @@ def _px_ctx(ap: APState, t) -> dict:
     nets = [{"name": k, "subnet": str(v["net"]), "ip": str(v["ip"])} for k, v in m["nets"].items()]
     return {"px": m, "nets": nets, "default_net": "lan" if "lan" in m["nets"] else (nets[0]["name"] if nets else ""),
             "pre": pxmod.precheck(m, t), "exposed": pxmod.exposure(store.fw, t), "known": known,
+            "stale": pxmod.conf_stale(m),
             "dns": {s["name"]: pxmod.dns_state(dm, s["name"], pxmod.router_ips(m)) for s in m["sites"]},
             "targets": targets, "conf_path": pxmod.CONF, "test": store.px_test}
 
@@ -2171,6 +2177,12 @@ async def proxy_preview(request: Request):
         if not dns_cmds:
             return result(request, title, actions.Result(False, "\n".join(warns) or t("msg.no_change")))
         enabled = cur["enabled"]
+    elif op == "px_regen":
+        errs = pxmod.precheck(m, t)
+        if errs:
+            return result(request, title, actions.Result(False, "\n".join(errs)))
+        cmds = []
+        changes = [t("px.do_regen")]
     elif op in ("px_toggle", "px_del") and cur:
         errs = pxmod.precheck(m, t)
         enabled = form.get("enable") == "1"
@@ -2194,13 +2206,13 @@ async def proxy_preview(request: Request):
                     changes.append(t("px.do_dns_del", name=dom["name"], ip=dom["ip"]))
     else:
         return result(request, title, actions.Result(False, t("msg.bad_request")))
-    new_sites = m["sites"] if op == "px_dns" else pxmod.apply_sites(m["sites"], op, sid, d, ws, enabled)
+    new_sites = m["sites"] if op in ("px_dns", "px_regen") else pxmod.apply_sites(m["sites"], op, sid, d, ws, enabled)
     conf = pxmod.render_conf(new_sites, m["nets"])
     script = pxmod.apply_script(cmds, conf, dns_cmds, {"ok": t("px.applied"), "reverted": t("msg.reverted"),
                                                        "test_failed": t("px.test_failed"),
                                                        "not_running": t("px.not_running")})
     info = {"op": op, "uci": "proxy", "id": sid, "data": d, "ws": ws, "enabled": enabled, "dns": bool(dns_cmds),
-            "dns_demo": dns_demo, "script": script, "changes": changes}
+            "dns_demo": dns_demo, "script": script, "changes": changes, "conf": conf}
     token = store.add_svc_pending(r.name, [*cmds, *dns_cmds], info)
     shown = [*cmds, *dns_cmds, "", f"# {pxmod.CONF}", *conf.rstrip("\n").splitlines(), "",
              "nginx -t && /etc/init.d/nginx reload", f"uci commit {pxmod.PKG}" + (" && uci commit dhcp && /etc/init.d/dnsmasq reload"
@@ -2968,6 +2980,7 @@ async def services_apply(request: Request, token: str = Form(...)):
             dhcpmod.demo_apply(store.dhcp_demo, info)
         elif info.get("uci") == "proxy":
             pxmod.demo_apply(store.px_demo, info)
+            store.px_demo_md5 = hashlib.md5(info["conf"].encode()).hexdigest()
             for x in info.get("dns_demo") or []:
                 dhcpmod.demo_apply(store.dhcp_demo, x)
         else:

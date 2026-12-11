@@ -14,6 +14,7 @@
 
 <div class="panel">
   <h2>{{ t("px.state") }}</h2>
+  <div class="cmd-out"></div>
   <ul class="warnlist">
     {% if px.installed %}
     <li>{{ '✔' if px.running else '⛔' }} nginx {{ px.version }} – {{ t("px.running") if px.running else t("px.stopped") }}</li>
@@ -23,6 +24,7 @@
     <li class="err">⛔ {{ t("px.err_no_nginx") }}</li>
     {% endif %}
     {% if px.uhttpd %}<li>⚠ {{ t("px.w_uhttpd") }}</li>{% endif %}
+    {% if stale %}<li class="err">⚠ {{ t("px.stale") }} {% if can_edit and not pre %}{{ pv({"op": "px_regen"}, t("px.regen")) }}{% endif %}</li>{% endif %}
     {% for e in exposed %}<li class="err">⛔ {{ e }}</li>{% endfor %}
     {% if not exposed %}<li class="muted">✔ {{ t("px.not_exposed") }}</li>{% endif %}
   </ul>

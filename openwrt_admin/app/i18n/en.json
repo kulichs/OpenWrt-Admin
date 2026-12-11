@@ -1225,5 +1225,8 @@
   "px.dns_lease": "The router knows {name} from DHCP (lease or reservation) and it points to that device – it cannot be redirected to the router. Use another name in the proxy.",
   "px.dns_was_other": "{name} now points to {old} in DNS – outside the proxy (e.g. NPM on the server). After saving it points to the router ({ip}); the service at {old} is no longer reachable directly under this name.",
   "px.do_dns_move": "DNS: {name} {old} → {ip} (router)",
-  "px.t_cannot": "cannot test from the router: no nc and the name does not point to the router in DNS (fix DNS → router, or check in a browser)"
+  "px.t_cannot": "cannot test from the router: no nc and the name does not point to the router in DNS (fix DNS → router, or check in a browser)",
+  "px.stale": "The nginx file on the router does not match the services in the table (from an older app version, edited by hand, or missing) – nginx may run with a different configuration.",
+  "px.regen": "Regenerate",
+  "px.do_regen": "Regenerate /etc/nginx/conf.d/owadmin-proxy.conf from the service table"
 }
