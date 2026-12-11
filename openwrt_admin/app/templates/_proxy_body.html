@@ -1,0 +1,99 @@
+{# obsah zalozky Proxy – vklada se primo, nebo se dotahne pres htmx (/ap/<router>/proxy/body) #}
+{% macro pv(vals, label, cls="secondary small") -%}
+<button type="button" class="{{ cls }}" hx-post="{{ base }}/proxy/preview" hx-target="previous .cmd-out"
+        hx-vals='{{ vals | tojson }}'>{{ label }}</button>
+{%- endmacro %}
+{% macro netboxes(selected) -%}
+<span class="netboxes">{{ t("px.from_nets") }}
+  {% for n in nets %}<label class="chk" title="{{ n.subnet }}"><input type="checkbox" name="net" value="{{ n.name }}" {{ 'checked' if n.name in selected }}> {{ n.name }}</label>{% endfor %}
+</span>
+{%- endmacro %}
+<div id="proxy-body">
+{% if px.error and px.sites is not defined %}<p class="err">{{ px.error }}</p>{% else %}
+<p class="muted">{{ t("px.intro") if can_edit else t("px.readonly") }}</p>
+
+<div class="panel">
+  <h2>{{ t("px.state") }}</h2>
+  <ul class="warnlist">
+    {% if px.installed %}
+    <li>{{ '✔' if px.running else '⛔' }} nginx {{ px.version }} – {{ t("px.running") if px.running else t("px.stopped") }}</li>
+    {% if px.confd is sameas false %}<li class="err">⛔ {{ t("px.err_no_confd", path=px.main) }}</li>
+    {% elif px.confd %}<li class="muted">✔ {{ t("px.confd_ok", path=px.main, conf=conf_path) }}</li>{% endif %}
+    {% else %}
+    <li class="err">⛔ {{ t("px.err_no_nginx") }}</li>
+    {% endif %}
+    {% if px.uhttpd %}<li>⚠ {{ t("px.w_uhttpd") }}</li>{% endif %}
+    {% for e in exposed %}<li class="err">⛔ {{ e }}</li>{% endfor %}
+    {% if not exposed %}<li class="muted">✔ {{ t("px.not_exposed") }}</li>{% endif %}
+  </ul>
+  {% if not px.installed or px.uhttpd %}
+  <details {{ 'open' if not px.installed }}><summary>{{ t("px.howto") }}</summary>
+    <pre class="small">apk update
+apk add luci-nginx        # {{ t("px.howto_http") }}
+# apk add luci-ssl-nginx  # {{ t("px.howto_https") }}
+/etc/init.d/uhttpd disable; /etc/init.d/uhttpd stop
+/etc/init.d/nginx enable;  /etc/init.d/nginx restart</pre>
+    <p class="muted small">{{ t("px.howto_hint") }}</p>
+  </details>
+  {% endif %}
+</div>
+
+<div class="panel" id="px-sites">
+  <h2>{{ t("px.sites") }} <span class="muted small">{{ px.sites | selectattr("enabled") | list | length }} / {{ px.sites | length }}</span></h2>
+  <div class="cmd-out"></div>
+  {% if can_edit and not pre %}
+  <form class="filters edit" hx-post="{{ base }}/proxy/preview" hx-target="previous .cmd-out">
+    <input type="hidden" name="op" value="px_add">
+    <label>{{ t("px.name") }} <input name="name" required maxlength="253" placeholder="jellyfin.docker.lan"></label>
+    <label>IP <input name="ip" required maxlength="15" class="mono" placeholder="192.168.1.10" list="px-targets"></label>
+    <label>{{ t("px.port") }} <input name="port" required type="number" min="1" max="65535" class="mono" placeholder="8096" style="width:6em"></label>
+    <label class="chk" title="{{ t('px.ws_title') }}"><input type="checkbox" name="ws" value="1"> WebSocket</label>
+    {{ netboxes([default_net]) }}
+    <label class="chk" title="{{ t('px.dns_title') }}"><input type="checkbox" name="dns" value="1" checked> {{ t("px.dns") }}</label>
+    <button type="submit">{{ t("dhcp.add") }}</button>
+  </form>
+  <datalist id="px-targets">{% for ip, n in targets %}<option value="{{ ip }}">{{ n }}</option>{% endfor %}</datalist>
+  {% endif %}
+  <table class="list">
+    <thead><tr><th>{{ t("px.name") }}</th><th>{{ t("px.target") }}</th><th>{{ t("px.nets") }}</th><th>DNS</th><th>{{ t("px.status") }}</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    {% for s in px.sites %}
+    <tr class="{{ 'row-off' if not s.enabled }}">
+      <td class="mono"><b>{% if s.enabled %}<a href="http://{{ s.name }}/" target="_blank" rel="noopener">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</b>
+        {% if s.ws %}<span class="tag" title="{{ t('px.ws_title') }}">ws</span>{% endif %}</td>
+      <td class="mono small">{{ s.ip }}:{{ s.port }}</td>
+      <td class="small">{% for n in s.nets %}<span class="tag {{ '' if n in px.nets else 'tag-warn' }}" title="{{ px.nets[n].net if n in px.nets else t('px.net_missing') }}">{{ n }}</span> {% endfor %}</td>
+      <td class="small">{% if s.name in known %}✔{% else %}<span class="tag tag-warn" title="{{ t('px.dns_missing') }}">?</span>{% endif %}</td>
+      <td>{% if not s.valid %}<span class="tag svc-failed">{{ t("px.invalid") }}</span>
+        {% elif not s.enabled %}<span class="tag svc-stopped">{{ t("px.off") }}</span>
+        {% elif test and s.name in test.codes %}{% set c = test.codes[s.name] %}<span class="tag {{ 'svc-running' if c[:1] in ('2', '3') or c == '401' else 'svc-failed' }}">{{ c if c != '000' else t("px.t_none") }}</span>
+        {% else %}<span class="tag svc-running">{{ t("px.on") }}</span>{% endif %}</td>
+      {% if can_edit %}<td class="btns">{% if not pre %}
+        <details class="inline-edit"><summary class="small">{{ t("dhcp.edit") }}</summary>
+          <form class="filters edit" hx-post="{{ base }}/proxy/preview" hx-target="previous .cmd-out">
+            <input type="hidden" name="op" value="px_edit"><input type="hidden" name="id" value="{{ s.id }}">
+            <label>{{ t("px.name") }} <input name="name" value="{{ s.name }}" maxlength="253"></label>
+            <label>IP <input name="ip" value="{{ s.ip }}" maxlength="15" class="mono" list="px-targets"></label>
+            <label>{{ t("px.port") }} <input name="port" value="{{ s.port }}" type="number" min="1" max="65535" class="mono" style="width:6em"></label>
+            <label class="chk"><input type="checkbox" name="ws" value="1" {{ 'checked' if s.ws }}> WebSocket</label>
+            {{ netboxes(s.nets) }}
+            <button type="submit">{{ t("ssid.preview") }}</button>
+          </form>
+        </details>
+        {{ pv({"op": "px_toggle", "id": s.id, "enable": "0" if s.enabled else "1"}, t("px.turn_off") if s.enabled else t("px.turn_on")) }}
+        {{ pv({"op": "px_del", "id": s.id}, "✕") }}
+      {% endif %}</td>{% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">{{ t("px.none") }}</td></tr>
+    {% endfor %}
+  </table>
+  {% if px.sites %}
+  <p><button type="button" class="secondary small" hx-post="{{ base }}/proxy/test" hx-target="next .px-test" hx-disabled-elt="this">{{ t("px.test") }}</button>
+    <span class="htmx-indicator muted small">{{ t("px.testing") }}</span></p>
+  <div class="px-test" hx-preserve id="px-test-out"></div>
+  {% endif %}
+  <p class="muted small">{{ t("px.hint_internal") }}</p>
+  <p class="muted small">{{ t("px.hint_ha") }}</p>
+</div>
+{% endif %}
+</div>

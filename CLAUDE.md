@@ -176,6 +176,7 @@ openwrt_admin/
     services.py              # sluzby (procd/init.d), adblock, banIP: cteni, parsery, prikazy akci, demo
     dhcp.py                  # DHCP routeru: uci parser, site a rozsahy, staticke zapujcky, validace, uci prikazy, demo
     dns.py                   # DNS routeru: mistni jmena, CNAME, validace, nslookup (test prekladu), demo
+    proxy.py                 # reverse proxy na routeru (nginx, jen vnitrni site): uci owadmin_proxy, conf.d, test, demo
     firewall.py              # firewall routeru (fw4): zony, pravidla, presmerovani, kontroly, co je otevrene, demo
     safeapply.py             # pojistka: zaloha + odpocet na zarizeni, zmena na pozadi, potvrzeni novym spojenim
     blocks.py                # blokovani zarizeni: pravidlo owa_blk_<id> + cron na routeru (rozvrh, docasne)
@@ -190,6 +191,16 @@ openwrt_admin/
     i18n.py, i18n/{cs,en}.json
     templates/, static/
 ```
+
+- **Reverse proxy (`app/proxy.py`):** jen router, záložka `/ap/{router}/proxy`. nginx si správce instaluje sám
+  (`luci-nginx`), aplikace jen zjistí stav (nainstalovaný, běží, uhttpd, `conf.d` v hlavní konfiguraci). Data v **vlastním uci
+  balíku** `owadmin_proxy` (pojmenované sekce `owa_px_<hex>`), soubor `/etc/nginx/conf.d/owadmin-proxy.conf` generuje Python
+  z nového stavu a posílá ho heredocem (`OWA_PROXY_END`, hodnoty validované regexem). `listen 80`, **ne** `listen <IP>:80`
+  (nginx vybírá server nejdřív podle adresy → převzal by LuCI na té adrese). „Jen vnitřní sítě“ = `allow` podsítí vybraných
+  sítí + `127.0.0.1` (test z routeru) + `deny all` a **chyba** v náhledu, když je 80/443 routeru otevřený z WAN
+  (`proxy.exposure` z `firewall.build`). Zápis `proxy.apply_script`: uci bez commitu → soubor → `nginx -t -c $NC`
+  (`/var/lib/nginx/uci.conf` s UCI) → reload → `pidof nginx` → teprve `uci commit`; jinak `restore` (soubor + `uci revert`).
+  Bez pojistky s odpočtem (reload nginx SSH nepřeruší). Testy: `root=` předpona cest + falešné `uci`/`nginx`/`pidof`.
 
 - **Firewall (`app/firewall.py`) a pojistka (`app/safeapply.py`):** efektivní zóna rozhraní se bere z `fw4 print`
   (pořadí `iifname … jump input_<zóna>`), ne z uci – síť/rozhraní ve více zónách → platí první (reálný případ:

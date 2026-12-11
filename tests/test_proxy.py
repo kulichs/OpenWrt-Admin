@@ -1,0 +1,230 @@
+"""Reverse proxy na routeru (app/proxy.py): model, validace, soubor pro nginx, skript zapisu s navratem, UI v demu.
+
+Skript se spousti v `sh` s falesnym uci / nginx / pidof a cestami v docasne slozce (root=...). Kdyz je v systemu
+skutecny nginx, vygenerovany soubor projde i `nginx -t` (jinak se ten test preskoci).
+"""
+import ipaddress
+import os
+import shutil
+import subprocess
+
+import pytest
+
+from app import proxy
+from conftest import hdr, main, text
+
+NETS = {"lan": {"net": ipaddress.ip_network("192.168.1.0/24"), "ip": ipaddress.ip_address("192.168.1.1")},
+        "iot": {"net": ipaddress.ip_network("192.168.10.0/24"), "ip": ipaddress.ip_address("192.168.10.1")}}
+
+
+def T(key, **kw):
+    return key + (" " + " ".join(f"{k}={v}" for k, v in sorted(kw.items())) if kw else "")
+
+
+def site(i, name, port=8096, enabled=True, nets=("lan",), ws=False):
+    return {"id": f"owa_px_{i:08x}", "name": name, "ip": "192.168.1.10", "port": port, "ws": ws, "enabled": enabled,
+            "nets": list(nets), "valid": True}
+
+
+def model(**over):
+    m = proxy.build(proxy.demo_text(proxy.DEMO_UCI))
+    m.update(over)
+    return m
+
+
+def test_build_demo():
+    m = model()
+    assert m["installed"] and m["running"] and m["confd"] is True and not m["error"]
+    assert [s["name"] for s in m["sites"]] == ["jellyfin.docker.lan", "ha.docker.lan", "portainer.docker.lan"]
+    assert set(m["nets"]) == {"lan", "guest", "iot", "dmz"}          # bez wan, jen privatni site
+
+
+def test_build_without_nginx_and_bad_sections():
+    out = ("@@nginx\n@@pids\nuhttpd\n@@main\n@@uci\nowadmin_proxy.cfg01=site\nowadmin_proxy.cfg01.name='x.lan'\n"
+           "owadmin_proxy.owa_px_00000001=site\nowadmin_proxy.owa_px_00000001.name='bad name'\n@@net\n@@end\n")
+    m = proxy.build(out)
+    assert not m["installed"] and m["uhttpd"] and m["confd"] is None
+    assert [s["valid"] for s in m["sites"]] == [False]                 # anonymni sekce cfg01 se ignoruje
+    assert proxy.precheck(m, T) == ["px.err_no_nginx"]
+    m = proxy.build(out.replace("@@nginx\n", "@@nginx\nnginx version: nginx/1.26.3\n")
+                    .replace("@@main\n", "@@main\n/etc/nginx/nginx.conf 0\n").replace("uhttpd", "nginx"))
+    assert m["running"] and m["confd"] is False and proxy.precheck(m, T)[0].startswith("px.err_no_confd")
+
+
+def test_render_conf():
+    sites = [site(1, "a.docker.lan", nets=["lan", "iot", "gone"], ws=True), site(2, "b.docker.lan", enabled=False)]
+    c = proxy.render_conf(sites, NETS)
+    assert c == proxy.render_conf(sites, NETS)                         # deterministicky
+    assert "server_name a.docker.lan;" in c and "b.docker.lan" not in c
+    assert "listen 80;" in c and "192.168.1.1:80" not in c            # ne listen <IP>:80 (prebil by LuCI)
+    blk = c.split("server_name a.docker.lan;")[1]
+    assert blk.index("allow 192.168.1.0/24;") < blk.index("allow 192.168.10.0/24;") < blk.index("allow 127.0.0.1;") \
+        < blk.index("deny all;")
+    assert "Upgrade $http_upgrade" in blk and "$owa_connection_upgrade" in blk
+
+
+def test_check_site():
+    m = model()
+    ok = lambda **kw: proxy.check_site(m, kw.get("name", "nodered.docker.lan"), kw.get("ip", "192.168.1.10"),  # noqa: E731
+                                       kw.get("port", "1880"), kw.get("nets", ["lan"]), kw.get("sid"), T, kw.get("exp", []))
+    errs, warns, d = ok()
+    assert not errs and d == {"name": "nodered.docker.lan", "ip": "192.168.1.10", "port": 1880, "nets": ["lan"]}
+    assert ok(name="Jellyfin.Docker.LAN")[0] == ["px.err_dup name=jellyfin.docker.lan"]   # na malych pismenech
+    assert ok(name="jellyfin.docker.lan", sid="owa_px_0a1b2c3d")[0] == []               # uprava sebe sama
+    assert ok(name="a b")[0] == ["px.err_name"] and ok(ip="10.0.0")[0] == ["px.err_ip"]
+    assert ok(port="70000")[0] == ["px.err_port"] and ok(nets=[])[0] == ["px.err_nets"]
+    assert ok(nets=["wan"])[0] == ["px.err_net_unknown"]
+    assert ok(ip="192.168.1.1", port="80")[0] == ["px.err_loop"]
+    assert ok(exp=["exposed"])[0] == ["exposed"]
+    assert "px.warn_ip_net ip=10.9.9.9" in ok(ip="10.9.9.9")[1]
+    m["running"] = False
+    assert ok()[0] == ["px.err_not_running"]
+
+
+def test_exposure():
+    svc = lambda state: {"zones": [{}], "warns": [], "services": [{"proto": "tcp", "port": 80, "state": state, "rule": ""}]}  # noqa: E731
+    assert proxy.exposure(svc("closed"), T) == [] and proxy.exposure(svc("dnat"), T) == []
+    assert proxy.exposure(svc("open"), T)[0].startswith("px.err_exposed")
+    assert proxy.exposure(svc("allowed"), T)[0].startswith("px.err_exposed")
+    fw = {"zones": [{}], "services": [], "warns": [{"key": "fw.w_wan_input"}], "wan_zone": "host"}
+    assert proxy.exposure(fw, T) == ["px.err_wan_input zone=host"]
+    assert proxy.exposure(None, T) == []
+
+
+def test_parse_test():
+    assert proxy.parse_test("a.lan 200\nb.lan 000\nnoise\nc d 1\n") == {"a.lan": "200", "b.lan": "000"}
+    assert proxy.code_ok("302") and proxy.code_ok("401") and not proxy.code_ok("502")
+
+
+# ---------------------------------------------------------------- skript v shellu
+
+FAKE_UCI = '#!/bin/sh\n[ "$1" = "-q" ] && shift\necho "$*" >> "$LOG"\n[ "$1" = add ] && echo cfg0new\nexit 0\n'
+FAKE_NGINX = '#!/bin/sh\n[ "$1" = -t ] && { [ "$NGX_T" = 1 ] && exit 0; echo "nginx: [emerg] bad"; exit 1; }\nexit 0\n'
+FAKE_PIDOF = '#!/bin/sh\n[ "$PIDOF_OK" = 1 ]\n'
+MSGS = {"ok": "PX_OK", "reverted": "PX_REVERTED", "test_failed": "PX_TEST_FAILED", "not_running": "PX_NOT_RUNNING"}
+
+
+@pytest.fixture
+def box(tmp_path):
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for name, body in (("uci", FAKE_UCI), ("nginx", FAKE_NGINX), ("pidof", FAKE_PIDOF)):
+        (bin_ / name).write_text(body)
+        (bin_ / name).chmod(0o755)
+    root = tmp_path / "root"
+    for d in ("etc/config", "etc/init.d", "etc/nginx/conf.d", "var/lib/nginx", "tmp"):
+        (root / d).mkdir(parents=True)
+    for svc in ("nginx", "dnsmasq"):
+        (root / "etc/init.d" / svc).write_text(f'#!/bin/sh\necho "{svc} $1" >> "$LOG"\n')
+        (root / "etc/init.d" / svc).chmod(0o755)
+    (root / "var/lib/nginx/uci.conf").write_text("http { include conf.d/*.conf; }\n")
+    conf = root / proxy.CONF.lstrip("/")
+    conf.write_text("# OLD\n")
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "LOG": str(tmp_path / "log")}
+
+    def run(script, **extra):
+        (tmp_path / "log").write_text("")
+        r = subprocess.run(["sh", "-c", script], capture_output=True, text=True, env={**env, **extra}, timeout=30)
+        return r, (tmp_path / "log").read_text()
+    run.root, run.conf = root, conf
+    return run
+
+
+def script(box, dns=False):
+    s = [site(1, "a.docker.lan")]
+    cmds = proxy.site_cmds(s[0]["id"], {"name": "a.docker.lan", "ip": "192.168.1.10", "port": 8096, "nets": ["lan"]}, False)
+    dns_cmds = ['s=$(uci add dhcp domain)', 'uci set "dhcp.$s.name"=a.docker.lan'] if dns else []
+    return proxy.apply_script(cmds, proxy.render_conf(s, NETS), dns_cmds, MSGS, root=str(box.root))
+
+
+def test_script_ok(box):
+    r, log = box(script(box, dns=True), NGX_T="1", PIDOF_OK="1")
+    assert r.returncode == 0 and "PX_OK" in r.stdout, r.stdout + r.stderr
+    assert "server_name a.docker.lan;" in box.conf.read_text()
+    assert log.index("set owadmin_proxy.owa_px_00000001=site") < log.index("nginx reload") \
+        < log.index("commit owadmin_proxy") < log.index("commit dhcp") < log.index("dnsmasq reload")
+    assert "revert" not in log and not (box.root / "tmp/owadmin-proxy.bak").exists()
+    assert proxy.CONF in (box.root / "etc/sysupgrade.conf").read_text()
+    r, _ = box(script(box), NGX_T="1", PIDOF_OK="1")                  # podruhe radek do sysupgrade.conf nepribude
+    assert (box.root / "etc/sysupgrade.conf").read_text().count(proxy.CONF) == 1
+
+
+def test_script_nginx_test_fails(box):
+    r, log = box(script(box, dns=True), NGX_T="0", PIDOF_OK="1")
+    assert r.returncode == 1 and "PX_TEST_FAILED" in r.stdout and "emerg" in r.stdout
+    assert box.conf.read_text() == "# OLD\n"                           # puvodni soubor zpet
+    assert "revert owadmin_proxy" in log and "revert dhcp" in log and "commit" not in log and "nginx reload" not in log
+
+
+def test_script_nginx_dies(box):
+    r, log = box(script(box), NGX_T="1", PIDOF_OK="0")
+    assert r.returncode == 1 and "PX_NOT_RUNNING" in r.stdout
+    assert box.conf.read_text() == "# OLD\n" and "revert owadmin_proxy" in log and "commit" not in log
+    assert "nginx restart" in log
+
+
+def test_script_first_time(box):
+    box.conf.unlink()
+    r, _ = box(script(box), NGX_T="0", PIDOF_OK="1")
+    assert r.returncode == 1 and not box.conf.exists()                 # zadny soubor predtim -> zadny po navratu
+    assert (box.root / "etc/config" / proxy.PKG).exists()
+
+
+@pytest.mark.skipif(not shutil.which("nginx"), reason="nginx neni nainstalovany")
+def test_conf_real_nginx(tmp_path):
+    (tmp_path / "conf.d").mkdir()
+    (tmp_path / "conf.d" / "owadmin-proxy.conf").write_text(
+        proxy.render_conf([site(1, "a.docker.lan", ws=True, nets=["lan", "iot"]), site(2, "b.docker.lan")], NETS))
+    (tmp_path / "nginx.conf").write_text(
+        f"pid {tmp_path}/nginx.pid; error_log {tmp_path}/error.log; events {{}}\n"
+        "http { server { listen 80 default_server; return 200; } include conf.d/*.conf; }\n")
+    r = subprocess.run(["nginx", "-t", "-p", str(tmp_path), "-c", str(tmp_path / "nginx.conf")],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+
+
+# ---------------------------------------------------------------- UI v demu
+
+def preview(client, user="admin", **data):
+    return client.post("/proxy/preview", headers=hdr(user), data=data)
+
+
+def test_ui_add_apply_delete(client):
+    r = preview(client, op="px_add", name="nodered.docker.lan", ip="192.168.1.10", port="1880", ws="1",
+                net=["lan", "iot"], dns="1")
+    body = text(r.text)
+    assert "allow 192.168.10.0/24;" in r.text and "nodered.docker.lan → 192.168.1.1" in body
+    tok = r.text.split('name="token" value="')[1].split('"')[0]
+    entry = main.store.svc_pending[tok]
+    assert entry[3]["uci"] == "proxy" and "nginx -t" in entry[3]["script"]
+    r = client.post("/services/apply", headers=hdr(), data={"token": tok})
+    assert "OK (demo)" in r.text
+    r = client.get("/ap/Router/proxy/body", headers=hdr(htmx=False))
+    assert "nodered.docker.lan" in r.text
+    sid = next(s["id"] for s in main.store.px["sites"] if s["name"] == "nodered.docker.lan")
+    r = preview(client, op="px_del", id=sid)
+    assert "uci delete owadmin_proxy." + sid in r.text and "uci delete dhcp." in r.text   # i DNS jmeno na router
+    tok = r.text.split('name="token" value="')[1].split('"')[0]
+    client.post("/services/apply", headers=hdr(), data={"token": tok})
+    assert all(s["name"] != "nodered.docker.lan" for s in main.store.px["sites"])
+
+
+def test_ui_errors_and_roles(client):
+    assert "Neplatné jméno" in text(preview(client, op="px_add", name="a b", ip="192.168.1.10", port="80", net="lan").text)
+    assert "nemáš oprávnění" in text(preview(client, user="reader", op="px_add").text)
+    assert "px_add" not in client.get("/ap/Router/proxy/body", headers=hdr("reader", htmx=False)).text
+    r = client.post("/proxy/test", headers=hdr("reader"))                # test je jen cteni
+    assert r.status_code == 200 and "jellyfin.docker.lan" in r.text
+    assert "token" not in preview(client, op="px_toggle", id="owa_px_0a1b2c3d", enable="1").text   # uz zapnuto
+
+
+def test_ui_blocks_when_exposed(client, monkeypatch):
+    preview(client, op="px_toggle", id="owa_px_0a1b2c3d", enable="0")  # nacte firewall
+    monkeypatch.setitem(main.store.fw, "warns", [{"key": "fw.w_wan_input", "level": "crit", "args": {}}])
+    monkeypatch.setitem(main.store.fw, "services", [])
+    r = preview(client, op="px_add", name="x.docker.lan", ip="192.168.1.10", port="81", net="lan")
+    assert "internetu" in text(r.text) and "token" not in r.text
+    r = preview(client, op="px_toggle", id="owa_px_2c3d4e5f", enable="1")   # zapnout taky ne
+    assert "token" not in r.text
+    r = preview(client, op="px_toggle", id="owa_px_0a1b2c3d", enable="0")   # vypnout ano
+    assert "token" in r.text

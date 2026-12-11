@@ -18,7 +18,7 @@ PAYLOADS = [f"a$(touch {MARK})", f"a`touch {MARK}`", f"a';touch {MARK};'", f'a";
             f"a|touch {MARK}", f"a touch {MARK}"]
 EVIL = f"touch {MARK}"   # prezije-li tohle mimo '...', shell by prikaz spustil (ocistene jmeno typu "atouchQXINJQ" nevadi)
 PAGES = ["/clients", "/ssids", "/radios?plan=1", "/vlans/body", "/ap/Router/firewall/body", "/ap/Router/dhcp/body",
-         "/ap/Router/dns/body", "/ap/Router/services/body", "/ap/AP-Living/services/body"]
+         "/ap/Router/dns/body", "/ap/Router/proxy/body", "/ap/Router/services/body", "/ap/AP-Living/services/body"]
 SKIP = ("/reboot", "/pkg-", "/backup", "/kick", "/unban", "/lookup", "/scan", "/search", "/apply", "/hostkey")
 
 

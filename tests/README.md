@@ -18,6 +18,7 @@ Testy běží nad **demo režimem** a nic nespouští na routeru ani AP. Skripty
 | `test_key_limit_page.py` | příkazy z Nastavení → Omezení klíče: instalace, opakování, zrušení |
 | `test_hostkeys.py` | změněný klíč SSH zařízení → žádný příkaz neodejde; přijetí jen s plným přístupem |
 | `test_history.py` | historie klientů: úseky, přechody, skákání, AP offline, restart |
+| `test_proxy.py` | reverse proxy: model, validace, kontrola firewallu, soubor pro nginx (se skutečným `nginx -t`, je-li nainstalovaný), skript zápisu v shellu s falešným `uci`/`nginx`/`pidof` (úspěch, návrat), UI v demu |
 | `test_misc.py` | Markdown v upozorněních, druhá změna během pojistky |
 | `test_consistency.py` | překlady cs/en, volby `config.yaml` × schéma × překlady × DOCS, verze v CHANGELOGu |
 

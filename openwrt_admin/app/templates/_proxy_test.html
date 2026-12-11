@@ -1,0 +1,17 @@
+{# vysledek testu jmen z routeru (POST /proxy/test) #}
+<div class="result {{ 'ok' if test.codes else 'fail' }}">
+  <strong>{{ t("px.test") }}</strong>
+  <ul class="warnlist">
+  {% for s in px.sites if s.enabled and s.valid %}
+    {% set c = test.codes.get(s.name, "000") %}
+    <li><span class="mono">{{ s.name }}</span> –
+      {% if c == "000" %}<span class="err">⛔ {{ t("px.t_none") }}</span>
+      {% elif c in ("502", "504") %}<span class="err">⛔ {{ t("px.t_backend", code=c) }}</span>
+      {% elif c == "403" %}<span class="err">⚠ {{ t("px.t_forbidden") }}</span>
+      {% elif c[:1] in ("2", "3") or c == "401" %}<span class="warn" style="color:var(--good)">✔ {{ t("px.t_ok", code=c) }}</span>
+      {% else %}<span>⚠ {{ t("px.t_other", code=c) }}</span>{% endif %}
+    </li>
+  {% else %}<li class="muted">{{ t("px.none") }}</li>{% endfor %}
+  </ul>
+  <p class="muted small">{{ t("px.test_hint") }}</p>
+</div>

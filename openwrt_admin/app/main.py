@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
-from . import actions, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, rules as rulemod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
+from . import actions, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, proxy as pxmod, rules as rulemod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
 from .collector import APConfig, APState, band_of, collect_ap, collect_router, norm_band, parse_host_port
 from . import collector
 from .demo import demo_router, demo_scan, demo_states, demo_switch
@@ -171,6 +171,9 @@ class Store:
         self.fw_demo_fwd: dict[str, dict | None] = {}   # demo: presmerovani portu (sekce -> data, None = smazano)
         self.fw_demo_zops: list[dict] = []              # demo: zmeny mapy zon (politiky, pruchody)
         self.vl: dict | None = None                     # prehled VLAN (router + AP)
+        self.px: dict | None = None                     # reverse proxy na routeru (proxy.build)
+        self.px_test: dict | None = None                # posledni test jmen z routeru {ts, codes}
+        self.px_demo: dict = {k: dict(v) for k, v in pxmod.DEMO_UCI.items()}   # demo: uci owadmin_proxy
         self.demo_net_cmds: list[str] = []              # demo: uci prikazy pruvodce siti (network/dhcp/firewall)
         self.demo_ap_cmds: dict[str, list[str]] = {}    # demo: VLAN pridane / odebrane na AP
         self.demo_rule_cmds: list[str] = []             # demo: pravidla firewallu (nove, uprava, smazani, poradi)
@@ -651,7 +654,7 @@ class Store:
     def _take_hash(self, dev: str, out: str) -> str:
         """Odriznout otisky konfigurace z vystupu cteni a zapamatovat si je (kontrola zastaraleho nahledu)."""
         out, hashes = safeapply.split_hash(out)
-        for pkg in ("network", "dhcp", "firewall"):
+        for pkg in ("network", "dhcp", "firewall", pxmod.PKG):
             if pkg in hashes:
                 self.cfg_hash[(dev, pkg)] = hashes[pkg]
         return out
@@ -719,6 +722,24 @@ class Store:
             m["error"] = res.output[-300:]
         self.fw = m
 
+    async def load_px(self, max_age: float = 60.0, force: bool = False):
+        """Reverse proxy na routeru (nginx + owadmin_proxy) – jen cteni, bez zapisu do logu routeru."""
+        r = self.router
+        if not r or (not force and self.px and time.time() - self.px["ts"] < max_age):
+            return
+        if self.opts.get("demo"):
+            self.px = pxmod.build(pxmod.demo_text(self.px_demo))
+            return
+        if not r.online:
+            self.px = {"ts": time.time(), "error": r.error or "offline"}
+            return
+        res = await actions.run(self.cfg(r.name), self.key, pxmod.READ_CMD + "\n" + safeapply.hash_cmd([pxmod.PKG]),
+                                timeout=30, audit=False)
+        m = pxmod.build(self._take_hash(r.name, res.output))
+        if m["error"] and not res.ok:
+            m["error"] = res.output[-300:]
+        self.px = m
+
     async def load_vlans(self, max_age: float = 60.0, force: bool = False):
         """Prehled VLAN: site a SSID routeru a vsech AP (jen cteni, bez zapisu do logu zarizeni)."""
         if not force and self.vl and time.time() - self.vl["ts"] < max_age:
@@ -766,6 +787,8 @@ class Store:
             info["base"] = {ap: self.cfg_base(ap, ["firewall"])}
         elif kind == "dhcp":
             info["base"] = {ap: self.cfg_base(ap, ["dhcp"])}
+        elif kind == "proxy":
+            info["base"] = {ap: self.cfg_base(ap, [pxmod.PKG, *(["dhcp"] if info.get("dns") else [])])}
         elif kind == "net":
             info["base"] = {ap: self.cfg_base(ap, ["network", "dhcp", "firewall"])}
         elif kind == "apnet":
@@ -1990,6 +2013,181 @@ async def device_dns_body(request: Request, name: str):
     return render(request, "_dns_body.html", ap=ap, **_dns_ctx(ap))
 
 
+# ---------------------------------------------------------------- reverse proxy (nginx na routeru)
+
+def _px_ctx(ap: APState, t) -> dict:
+    m = store.px or {}
+    if m.get("error") and "sites" not in m:
+        return {"px": m}
+    dm = store.dhcp or {}
+    known = dnsmod.local_names(dm) if dm.get("dnsmasq") else set()
+    tg: dict[str, str] = {}
+    for ip, n in [*((h["ip"], h["name"]) for h in dm.get("hosts", [])), *((l["ip"], l["hostname"]) for l in dm.get("leases", []))]:
+        if pxmod.norm_ip(ip) and not tg.get(ip):
+            tg[ip] = n or ""
+    targets = sorted(tg.items(), key=lambda x: ipaddress.ip_address(x[0]))
+    nets = [{"name": k, "subnet": str(v["net"]), "ip": str(v["ip"])} for k, v in m["nets"].items()]
+    return {"px": m, "nets": nets, "default_net": "lan" if "lan" in m["nets"] else (nets[0]["name"] if nets else ""),
+            "pre": pxmod.precheck(m, t), "exposed": pxmod.exposure(store.fw, t), "known": known,
+            "targets": targets, "conf_path": pxmod.CONF, "test": store.px_test}
+
+
+@app.get("/ap/{name}/proxy", response_class=HTMLResponse)
+async def device_proxy(request: Request, name: str):
+    ap = store.ap(name)
+    if ap.kind != "router":
+        raise HTTPException(404, "device not found")
+    fresh = store.px and store.fw and store.dhcp and \
+        time.time() - min(store.px["ts"], store.fw["ts"], store.dhcp["ts"]) < SVC_FRESH
+    return render(request, "proxy.html", page="ap:" + name, ap=ap, ready=bool(fresh), autorefresh=False,
+                  **(_px_ctx(ap, request.state.t) if fresh else {}))
+
+
+@app.get("/ap/{name}/proxy/body", response_class=HTMLResponse)
+async def device_proxy_body(request: Request, name: str):
+    ap = store.ap(name)
+    if ap.kind != "router":
+        raise HTTPException(404, "device not found")
+    await asyncio.gather(store.load_px(max_age=SVC_FRESH), store.load_fw(max_age=SVC_FRESH),
+                         store.load_dhcp(max_age=SVC_FRESH))
+    return render(request, "_proxy_body.html", ap=ap, **_px_ctx(ap, request.state.t))
+
+
+@app.post("/proxy/test", response_class=HTMLResponse)
+async def proxy_test(request: Request):
+    """Router se zepta sam sebe na kazde jmeno (jen cteni, smi i uzivatel jen pro cteni)."""
+    require_htmx(request)
+    t = request.state.t
+    await store.load_px(max_age=SVC_FRESH)
+    m = store.px or {}
+    if not store.router or "sites" not in m:
+        return result(request, t("px.test"), actions.Result(False, t("msg.bad_request")))
+    if store.opts.get("demo"):
+        out = pxmod.demo_test(m["sites"])
+    else:
+        r = await actions.run(store.cfg(store.router.name), store.key, pxmod.test_cmd(m["sites"]), timeout=90, t=t,
+                              audit=False)
+        if not r.ok and not pxmod.parse_test(r.output):
+            return result(request, t("px.test"), r)
+        out = r.output
+    store.px_test = {"ts": time.time(), "codes": pxmod.parse_test(out)}
+    return render(request, "_proxy_test.html", test=store.px_test, px=m)
+
+
+async def proxy_apply(ap: str, cmds: list[str], summary: str, t, script: str,
+                      base: dict[str, str] | None = None) -> actions.Result:
+    """Zmena proxy: pred prvni zmenou dne zaloha routeru, pak skript (nginx -t, reload, commit, pri chybe navrat)."""
+    dev = store.ap(ap)
+    out = []
+    today = time.strftime("%Y-%m-%d")
+    if not any(time.strftime("%Y-%m-%d", time.localtime(b["ts"])) == today for b in store.backups(dev)):
+        ok, msg = await store.backup_one(dev)
+        out.append(t("dhcp.backup_done", file=msg) if ok else t("dhcp.backup_failed", err=msg))
+        if not ok and msg != "busy":
+            return actions.Result(False, "\n".join(out))
+    busy = armed_left(ap)
+    if busy:   # navrat pojistky by vratil i dhcp (DNS jmeno)
+        return actions.Result(False, "\n".join([*out, t("safe.busy", s=busy)]))
+    lock = store.ap_lock(ap)
+    async with lock:
+        r = await actions.run(store.cfg(ap), store.key, safeapply.guard(base) + script, timeout=90, t=t,
+                              summary=f"{summary} ({ap})")
+    if "STALE" in r.output.splitlines()[-1:]:
+        r.output = t("msg.stale")
+    r.output = "\n".join([*out, r.output])
+    return r
+
+
+@app.post("/proxy/preview", response_class=HTMLResponse)
+async def proxy_preview(request: Request):
+    """Nahled zmeny proxy: uci prikazy + cely novy soubor pro nginx. Chyby zastavi, varovani se jen ukazou."""
+    require_htmx(request)
+    t = request.state.t
+    title = t("preview.title")
+    if request.state.user["role"] != "full":
+        return result(request, title, actions.Result(False, t("msg.no_permission")))
+    r = store.router
+    if not r:
+        return result(request, title, actions.Result(False, t("msg.bad_request")))
+    await asyncio.gather(store.load_px(max_age=SVC_FRESH), store.load_fw(max_age=SVC_FRESH),
+                         store.load_dhcp(max_age=SVC_FRESH))
+    m, dm = store.px or {}, store.dhcp or {}
+    if "sites" not in m:
+        return result(request, title, actions.Result(False, m.get("error") or t("msg.bad_request")))
+    form = await request.form()
+    op = str(form.get("op") or "")
+    sid = str(form.get("id") or "")
+    cur = next((s for s in m["sites"] if s["id"] == sid), None)
+    warns: list[str] = []
+    dns_cmds: list[str] = []
+    dns_demo: list[dict] = []
+    d, ws, enabled = None, False, True
+    if op in ("px_add", "px_edit"):
+        if op == "px_edit" and not cur:
+            return result(request, title, actions.Result(False, t("msg.bad_request")))
+        if op == "px_add":
+            sid = pxmod.new_id({s["id"] for s in m["sites"]})
+        nets = [str(x) for x in form.getlist("net")]
+        errs, warns, d = pxmod.check_site(m, str(form.get("name") or ""), str(form.get("ip") or ""),
+                                          form.get("port"), nets, sid if cur else None, t, pxmod.exposure(store.fw, t))
+        if errs:
+            return result(request, title, actions.Result(False, "\n".join(errs)))
+        ws = form.get("ws") == "1"
+        enabled = cur["enabled"] if cur else True
+        if cur and (cur["name"], cur["ip"], cur["port"], cur["ws"], cur["nets"]) == \
+                (d["name"], d["ip"], d["port"], ws, d["nets"]):
+            return result(request, title, actions.Result(False, t("msg.no_change")))
+        cmds = pxmod.site_cmds(sid, d, ws, enabled)
+        target = f"{d['name']} → {d['ip']}:{d['port']}"
+        changes = [t("px.do_add" if not cur else "px.do_edit", site=target, nets=", ".join(d["nets"]))]
+        if form.get("dns") == "1" and dm.get("dnsmasq"):
+            if d["name"] in dnsmod.local_names(dm):
+                warns.append(t("px.dns_exists", name=d["name"]))
+            else:
+                ip = pxmod.dns_ip(m, d["nets"])
+                dns_cmds = dnsmod.domain_add_cmds(d["name"], ip)
+                dns_demo = [{"op": "dom_add", "name": d["name"], "ip": ip}]
+                changes.append(t("px.do_dns", name=d["name"], ip=ip))
+        elif form.get("dns") == "1":
+            warns.append(t("px.dns_unknown"))
+    elif op in ("px_toggle", "px_del") and cur:
+        errs = pxmod.precheck(m, t)
+        enabled = form.get("enable") == "1"
+        if op == "px_toggle" and enabled:
+            errs += pxmod.exposure(store.fw, t)
+        if errs:
+            return result(request, title, actions.Result(False, "\n".join(errs)))
+        if op == "px_toggle":
+            if enabled == cur["enabled"]:
+                return result(request, title, actions.Result(False, t("msg.no_change")))
+            cmds = pxmod.toggle_cmds(sid, enabled)
+            changes = [t("px.do_on" if enabled else "px.do_off", name=cur["name"])]
+        else:
+            cmds = pxmod.del_cmds(sid)
+            changes = [t("px.do_del", name=cur["name"])]
+            rips = pxmod.router_ips(m)
+            for dom in dm.get("domains", []):   # DNS jmeno, ktere ukazuje na router, uz k nicemu neni
+                if dom["name"].lower() == cur["name"] and dom["ip"] in rips:
+                    dns_cmds += dnsmod.del_cmds(dom["id"])
+                    dns_demo.append({"op": "dom_del", "id": dom["id"]})
+                    changes.append(t("px.do_dns_del", name=dom["name"], ip=dom["ip"]))
+    else:
+        return result(request, title, actions.Result(False, t("msg.bad_request")))
+    new_sites = pxmod.apply_sites(m["sites"], op, sid, d, ws, enabled)
+    conf = pxmod.render_conf(new_sites, m["nets"])
+    script = pxmod.apply_script(cmds, conf, dns_cmds, {"ok": t("px.applied"), "reverted": t("msg.reverted"),
+                                                       "test_failed": t("px.test_failed"),
+                                                       "not_running": t("px.not_running")})
+    info = {"op": op, "uci": "proxy", "id": sid, "data": d, "ws": ws, "enabled": enabled, "dns": bool(dns_cmds),
+            "dns_demo": dns_demo, "script": script, "changes": changes}
+    token = store.add_svc_pending(r.name, [*cmds, *dns_cmds], info)
+    shown = [*cmds, *dns_cmds, "", f"# {pxmod.CONF}", *conf.rstrip("\n").splitlines(), "",
+             "nginx -t && /etc/init.d/nginx reload", f"uci commit {pxmod.PKG}" + (" && uci commit dhcp && /etc/init.d/dnsmasq reload"
+                                                                              if dns_cmds else "")]
+    return render(request, "_svc_preview.html", ap=r.name, cmds=shown, changes=changes, token=token,
+                  note=t("px.note"), warns=warns)
+
+
 @app.post("/dns/lookup", response_class=HTMLResponse)
 async def dns_lookup(request: Request, name: str = Form("")):
     """Test prekladu pres dnsmasq na routeru – jen cteni, smi i uzivatel jen pro cteni."""
@@ -2747,11 +2945,17 @@ async def services_apply(request: Request, token: str = Form(...)):
             store.fw_demo.pop(info["id"], None)
         elif info.get("uci") == "dhcp":
             dhcpmod.demo_apply(store.dhcp_demo, info)
+        elif info.get("uci") == "proxy":
+            pxmod.demo_apply(store.px_demo, info)
+            for x in info.get("dns_demo") or []:
+                dhcpmod.demo_apply(store.dhcp_demo, x)
         else:
             store.demo_svc_apply(ap, info)
         r = actions.Result(True, f"{ap}: OK (demo)")
     elif info.get("uci") == "dhcp":
         r = await dhcp_apply(ap, cmds, summary, t, info.get("script"), base=(info.get("base") or {}).get(ap))
+    elif info.get("uci") == "proxy":
+        r = await proxy_apply(ap, cmds, summary, t, info["script"], base=(info.get("base") or {}).get(ap))
     elif info.get("uci") == "apnet":
         outs, ok = [], True
         names = list(info["per_ap"])
@@ -2789,6 +2993,15 @@ async def services_apply(request: Request, token: str = Form(...)):
         return resp
     if info.get("uci") == "firewall":
         await store.load_fw(force=True)
+        resp = result(request, title, r)
+        if r.ok:
+            resp.headers["HX-Refresh"] = "true"
+        return resp
+    if info.get("uci") == "proxy":
+        await store.load_px(force=True)
+        if info.get("dns"):
+            await store.load_dhcp(force=True)
+        store.px_test = None
         resp = result(request, title, r)
         if r.ok:
             resp.headers["HX-Refresh"] = "true"

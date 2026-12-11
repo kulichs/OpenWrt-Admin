@@ -411,13 +411,18 @@ network.wan.proto='dhcp'"""
 
 
 def to_uci(model: dict[str, dict]) -> str:
+    return to_uci_pkg(model, "dhcp")
+
+
+def to_uci_pkg(model: dict[str, dict], pkg: str) -> str:
+    """Demo model {sekce: {_type, volby}} -> text jako `uci show <pkg>`."""
     out = []
     for sid, o in model.items():
-        out.append(f"dhcp.{sid}={o['_type']}")
+        out.append(f"{pkg}.{sid}={o['_type']}")
         for k, v in o.items():
             if not k.startswith("_"):
                 vals = v if isinstance(v, list) else [v]
-                out.append(f"dhcp.{sid}.{k}=" + " ".join(f"'{x}'" for x in vals))
+                out.append(f"{pkg}.{sid}.{k}=" + " ".join(f"'{x}'" for x in vals))
     return "\n".join(out)
 
 

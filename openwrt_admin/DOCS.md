@@ -148,6 +148,7 @@ OpenWrt's dropbear does **not** support `from="…"` in `authorized_keys` – a 
 | Local name / alias: add / edit / delete | router page → DNS | `uci add dhcp domain` / `uci add dhcp cname`, `uci set …`, `uci delete …` → `uci commit dhcp`, `dnsmasq reload` |
 | Upstream DNS / forwarded domain in dnsmasq | router page → DNS | `uci add_list dhcp.<cfg…>.server=…`, `noresolv=1` → commit, `dnsmasq reload`, check `nslookup nic.cz 127.0.0.1`, rollback on failure |
 | Upstream DNS on WAN | router page → DNS (red section) | `uci add_list network.wan.dns=…` (`peerdns=0`) → commit, `network reload` in the background, check, rollback on failure |
+| Reverse proxy service: add / edit / on-off / delete | router page → Proxy | `uci set owadmin_proxy.owa_px_<id>.…` → new `/etc/nginx/conf.d/owadmin-proxy.conf`, `nginx -t`, `nginx reload`, then `uci commit` (restore on error) |
 | Turn a firewall rule / port forward on or off | router page → Firewall | `uci set firewall.<cfg…>.enabled=0` / delete → commit, `fw4 check`, `firewall reload` – with the safety net (rollback after 90 s without confirmation) |
 | Block a device (now for / until / schedule / permanently), unblock | router page → Firewall → Blocked devices, "⛔ internet" at a client | `uci set firewall.owa_blk_<id>=rule …` (src_mac, REJECT to WAN), cron lines in `/etc/crontabs/root`, `cron restart`, `firewall reload` – with the safety net |
 
@@ -246,6 +247,32 @@ The **DNS** tab on the router page (Overview | Services | DHCP | DNS) works with
 - **DNS settings** (read only) – local domain, how many static leases put their name into DNS (`dns=1`), rebind protection and its exceptions.
 
 Changes work exactly like DHCP: preview → **Apply** → `uci commit dhcp` + `/etc/init.d/dnsmasq reload`, `uci revert dhcp` on error, a configuration backup before the first change of the day, a syslog entry with the HA user. Clients may cache an old answer for a while; the lookup test shows the router's answer immediately.
+
+### Reverse proxy (router, internal networks only)
+
+The **Proxy** tab on the router page (Overview | Services | DHCP | DNS | Proxy | Firewall) turns names into services in your LAN without typing a port: `http://jellyfin.docker.lan` → `192.168.1.10:8096`. It runs **nginx on the router** and is meant **only for internal networks** – there are no certificates and nothing is published to the internet.
+
+**Preparing the router (once, by hand).** The app never installs anything on devices. nginx has to replace uhttpd, because only one server can listen on port 80; LuCI then runs through nginx at the same address and OpenWrt-Admin is not affected (it talks to the router over SSH):
+
+```sh
+apk update
+apk add luci-nginx          # or luci-ssl-nginx for LuCI over HTTPS (self-signed)
+/etc/init.d/uhttpd disable; /etc/init.d/uhttpd stop
+/etc/init.d/nginx enable;  /etc/init.d/nginx restart
+```
+
+The tab shows whether nginx is installed and running, whether uhttpd still runs, and whether the main nginx configuration includes `conf.d/*.conf` (it does on OpenWrt with UCI, the default).
+
+**Services:** name, target IP and port, WebSocket on/off (Home Assistant, Portainer, Node-RED…), **access from networks** (tick e.g. `lan` and `host`; IoT can stay out) and optionally **DNS name** – a local name in dnsmasq pointing to the router's address in the first selected network. Edit, enable/disable, delete (also deletes the DNS name if it points to the router). **Test from the router** asks the router itself with a `Host` header for every name: responds / no response / nginx runs but the service does not (502) – read only, available to read-only users.
+
+**Internal only, how:**
+- every service has `allow <subnet>` for the selected networks (+ `127.0.0.1` for the test) and `deny all` – everyone else gets 403;
+- nginx listens on `80` like LuCI, not on `<LAN IP>:80` – a server bound to a specific address would take over that address and `http://<router>/` would show a proxied service instead of LuCI;
+- the app checks the firewall: if port 80/443 of the router is open or allowed from the internet (or the WAN zone accepts input), adding or enabling a service is **refused** until it is fixed on the Firewall tab.
+
+**Saving:** the services live in `/etc/config/owadmin_proxy` (sections `owa_px_<id>`), the app generates `/etc/nginx/conf.d/owadmin-proxy.conf` (do not edit by hand – it is rewritten). Preview → **Apply**: uci changes (not committed yet) → new file → `nginx -t` → `nginx reload` → if nginx runs, `uci commit` (and `dnsmasq reload` for a DNS name). If the test fails or nginx stops, the original file and uci are restored. The file is added to `/etc/sysupgrade.conf`. A configuration backup before the first change of the day, a syslog entry with the HA user.
+
+**Home Assistant behind the proxy** needs `http: use_x_forwarded_for: true` and `trusted_proxies: [<router IP>]` in `configuration.yaml`, otherwise it answers 400.
 
 ### Firewall (router)
 
@@ -670,6 +697,7 @@ Dropbear v OpenWrt volbu `from="…"` v `authorized_keys` **nezná** – řádek
 | Místní jméno / alias: přidat / upravit / smazat | stránka routeru → DNS | `uci add dhcp domain` / `uci add dhcp cname`, `uci set …`, `uci delete …` → `uci commit dhcp`, `dnsmasq reload` |
 | Nadřazené DNS / přesměrovaná doména v dnsmasq | stránka routeru → DNS | `uci add_list dhcp.<cfg…>.server=…`, `noresolv=1` → commit, `dnsmasq reload`, kontrola `nslookup nic.cz 127.0.0.1`, při chybě návrat |
 | Nadřazené DNS na WAN | stránka routeru → DNS (červená sekce) | `uci add_list network.wan.dns=…` (`peerdns=0`) → commit, `network reload` na pozadí, kontrola, při chybě návrat |
+| Služba reverse proxy: přidat / upravit / zapnout-vypnout / smazat | stránka routeru → Proxy | `uci set owadmin_proxy.owa_px_<id>.…` → nový `/etc/nginx/conf.d/owadmin-proxy.conf`, `nginx -t`, `nginx reload`, pak `uci commit` (při chybě návrat) |
 | Zapnout / vypnout pravidlo firewallu nebo přesměrování | stránka routeru → Firewall | `uci set firewall.<cfg…>.enabled=0` / smazat → commit, `fw4 check`, `firewall reload` – s pojistkou (návrat po 90 s bez potvrzení) |
 | Zablokovat zařízení (teď na / do / rozvrh / trvale), odblokovat | stránka routeru → Firewall → Blokovaná zařízení, „⛔ internet“ u klienta | `uci set firewall.owa_blk_<id>=rule …` (src_mac, REJECT do WAN), řádky cronu v `/etc/crontabs/root`, `cron restart`, `firewall reload` – s pojistkou |
 
@@ -768,6 +796,32 @@ Záložka **DNS** na stránce routeru (Přehled | Služby | DHCP | DNS) pracuje 
 - **Nastavení DNS** (jen čtení) – místní doména, kolik statických zápůjček dává jméno do DNS (`dns=1`), ochrana proti rebind a její výjimky.
 
 Změny fungují stejně jako u DHCP: náhled → **Použít** → `uci commit dhcp` + `/etc/init.d/dnsmasq reload`, při chybě `uci revert dhcp`, záloha konfigurace před první změnou dne, záznam do syslogu se jménem uživatele HA. Klienti můžou mít starou odpověď chvíli v mezipaměti; test překladu ukáže odpověď routeru hned.
+
+### Reverse proxy (router, jen vnitřní sítě)
+
+Záložka **Proxy** na stránce routeru (Přehled | Služby | DHCP | DNS | Proxy | Firewall) udělá ze jmen služby v LAN bez psaní portu: `http://jellyfin.docker.lan` → `192.168.1.10:8096`. Běží na **nginx na routeru** a je **jen pro vnitřní sítě** – bez certifikátů, nic se nepublikuje do internetu.
+
+**Příprava routeru (jednou, ručně).** Aplikace na zařízení nic neinstaluje. nginx musí nahradit uhttpd, protože na portu 80 může poslouchat jen jeden server; LuCI pak běží přes nginx na stejné adrese a OpenWrt-Admin to neovlivní (s routerem mluví přes SSH):
+
+```sh
+apk update
+apk add luci-nginx          # nebo luci-ssl-nginx pro LuCI přes HTTPS (self-signed)
+/etc/init.d/uhttpd disable; /etc/init.d/uhttpd stop
+/etc/init.d/nginx enable;  /etc/init.d/nginx restart
+```
+
+Záložka ukáže, jestli je nginx nainstalovaný a běží, jestli ještě běží uhttpd a jestli hlavní konfigurace nginx načítá `conf.d/*.conf` (na OpenWrt s UCI – výchozí stav – ano).
+
+**Služby:** jméno, cílová IP a port, WebSocket (Home Assistant, Portainer, Node-RED…), **přístup ze sítí** (zaškrtni např. `lan` a `host`, IoT může zůstat venku) a volitelně **DNS jméno** – místní jméno v dnsmasq s adresou routeru v první vybrané síti. Úprava, zapnutí/vypnutí, smazání (smaže i DNS jméno, pokud ukazuje na router). **Otestovat z routeru** se zeptá routeru samotného s hlavičkou `Host` na každé jméno: odpovídá / neodpovídá / nginx běží, ale služba ne (502) – jen čtení, smí i uživatel jen pro čtení.
+
+**Jak je zajištěno „jen vnitřní sítě“:**
+- každá služba má `allow <podsíť>` vybraných sítí (+ `127.0.0.1` kvůli testu) a `deny all` – ostatní dostanou 403;
+- nginx poslouchá na `80` jako LuCI, ne na `<IP LAN>:80` – server s konkrétní adresou by tu adresu převzal a `http://<router>/` by místo LuCI ukázal proxovanou službu;
+- aplikace hlídá firewall: když je port 80/443 routeru z internetu otevřený nebo povolený (nebo zóna WAN přijímá vstup), přidání ani zapnutí služby **nedovolí**, dokud se to neopraví na záložce Firewall.
+
+**Ukládání:** služby jsou v `/etc/config/owadmin_proxy` (sekce `owa_px_<id>`), aplikace z nich generuje `/etc/nginx/conf.d/owadmin-proxy.conf` (ručně neupravovat – přepíše se). Náhled → **Použít**: změna uci (zatím bez commitu) → nový soubor → `nginx -t` → `nginx reload` → když nginx běží, `uci commit` (u DNS jména i `dnsmasq reload`). Když test selže nebo nginx spadne, vrátí se původní soubor i uci. Soubor se přidá do `/etc/sysupgrade.conf`. Záloha konfigurace před první změnou dne, záznam do syslogu se jménem uživatele HA.
+
+**Home Assistant za proxy** potřebuje v `configuration.yaml` `http: use_x_forwarded_for: true` a `trusted_proxies: [<IP routeru>]`, jinak vrací 400.
 
 ### Firewall (router)
 

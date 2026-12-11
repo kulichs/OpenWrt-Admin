@@ -6,7 +6,7 @@ from conftest import hdr
 PAGES = ["/", "/clients", "/history", "/history?period=30d&roam=1", "/ssids", "/radios", "/radios?plan=1", "/map",
          "/stats", "/setup", "/services", "/vlans", "/vlans/body", "/ap/AP-Living", "/ap/Router",
          "/ap/Router/firewall", "/ap/Router/firewall/body", "/ap/Router/dhcp", "/ap/Router/dhcp/body",
-         "/ap/Router/dns", "/ap/Router/dns/body", "/ap/Router/services", "/ap/Router/services/body",
+         "/ap/Router/dns", "/ap/Router/dns/body", "/ap/Router/proxy", "/ap/Router/proxy/body", "/ap/Router/services", "/ap/Router/services/body",
          "/ap/AP-Living/services/body", "/api/state", "/api/stats"]
 
 

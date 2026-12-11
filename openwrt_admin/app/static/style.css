@@ -302,3 +302,6 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .histlink { margin-left: .3rem; }
 
 .banner.banner-bad { background: color-mix(in srgb, var(--bad) 14%, var(--card)); color: var(--fg); border: 1px solid var(--bad); }
+
+/* proxy: vyber siti */
+.netboxes { display: inline-flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; font-size: .85em; color: var(--muted); padding-bottom: .1rem; }
