@@ -2,6 +2,11 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.33.7
+- **Fix – Proxy:** "Regenerate" was offered forever. The section marker of the file fingerprint (`@@confmd5`) contained a digit, which the parser did not accept – the fingerprint was glued to the configuration path ("/etc/nginx/uci.conf@@confmd5…") and the file always looked missing. Marker renamed, the parser accepts digits; regression test with the real read output.
+---
+- **Oprava – Proxy:** „Přegenerovat“ se nabízelo pořád. Značka sekce s otiskem souboru (`@@confmd5`) obsahovala číslici, kterou parser nebral – otisk se přilepil k cestě konfigurace („/etc/nginx/uci.conf@@confmd5…“) a soubor vypadal pořád jako chybějící. Značka přejmenovaná, parser čísla bere; regresní test se skutečným výstupem čtení.
+
 ## 0.33.6
 - **Proxy – outdated nginx file:** the file on the router is only rewritten on a change, so after an app update it could still be from an older version (e.g. without the `X-Owadmin-Proxy` header the test relies on, added in 0.33.2). The app now compares the file on the router (md5, without the bucket line) with what it would generate now; on a difference the State panel shows a warning with **Regenerate** (preview → Apply, no uci change, the usual `nginx -t` / reload / rollback).
 - Verified: the router-side fingerprint equals the generated one (shell), demo (outdated → Regenerate → OK). On the router: `nc` with the open input answers 200 (confirmed by the user).

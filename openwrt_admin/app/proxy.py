@@ -37,7 +37,7 @@ READ_CMD = r"""echo @@nginx; command -v nginx >/dev/null 2>&1 && { nginx -v 2>&1
 echo @@pids; for p in nginx uhttpd; do pidof $p >/dev/null 2>&1 && echo $p; done
 echo @@main; for f in /etc/nginx/uci.conf /var/lib/nginx/uci.conf /etc/nginx/uci.conf.template /etc/nginx/nginx.conf; do [ -f $f ] && echo "$f $(grep -c 'conf\.d/\*\.conf' $f)"; done
 echo @@nc; @NC@; echo "$NC"
-echo @@confmd5; [ -f /etc/nginx/conf.d/owadmin-proxy.conf ] && grep -v '^server_names_hash_bucket_size' /etc/nginx/conf.d/owadmin-proxy.conf | md5sum | cut -c1-32
+echo @@confsum; [ -f /etc/nginx/conf.d/owadmin-proxy.conf ] && grep -v '^server_names_hash_bucket_size' /etc/nginx/conf.d/owadmin-proxy.conf | md5sum | cut -c1-32
 echo @@uci; uci -q show owadmin_proxy
 echo @@net; uci -q show network | grep -E '^network\.[A-Za-z0-9_]+(=interface|\.(proto|ipaddr|netmask|device)=)'
 echo @@end
@@ -62,7 +62,7 @@ def _sections(text: str) -> dict[str, list[str]]:
     sec: dict[str, list[str]] = {}
     cur = None
     for line in (text or "").splitlines():
-        if re.fullmatch(r"@@[a-z]+", line.strip()):
+        if re.fullmatch(r"@@[a-z0-9]+", line.strip()):
             cur = line.strip()[2:]
             sec.setdefault(cur, [])
         elif cur:
@@ -119,7 +119,7 @@ def build(text: str) -> dict:
         next((m for m in mains if m["path"] == "/etc/nginx/uci.conf.template"), None) or \
         next((m for m in mains if m["path"] == "/etc/nginx/nginx.conf"), None)
     m = re.search(r"nginx/([\d.]+)", ver)
-    md5 = "".join(sec.get("confmd5", [])).strip()
+    md5 = "".join(sec.get("confsum", [])).strip()
     return {"ts": time.time(), "installed": bool(ver), "conf_md5": md5 if re.fullmatch(r"[0-9a-f]{32}", md5) else "", "version": m.group(1) if m else "",
             "running": "nginx" in pids, "uhttpd": "uhttpd" in pids,
             "confd": active["includes"] if active else None, "main": nc or (active["path"] if active else ""),
@@ -460,7 +460,7 @@ DEMO_UCI = {
 
 def demo_text(model: dict[str, dict], conf_md5: str = "") -> str:
     return ("@@nginx\nnginx version: nginx/1.26.3\n@@pids\nnginx\n@@main\n/etc/nginx/uci.conf 1\n/var/lib/nginx/uci.conf 1\n"
-            f"/etc/nginx/uci.conf.template 1\n@@nc\n/etc/nginx/uci.conf\n@@confmd5\n{conf_md5}\n@@uci\n{dhcpmod.to_uci_pkg(model, PKG)}\n@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
+            f"/etc/nginx/uci.conf.template 1\n@@nc\n/etc/nginx/uci.conf\n@@confsum\n{conf_md5}\n@@uci\n{dhcpmod.to_uci_pkg(model, PKG)}\n@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
 
 
 def demo_apply(model: dict[str, dict], info: dict):

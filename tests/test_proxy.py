@@ -364,3 +364,14 @@ def test_ui_regen(client):
     assert "server_name jellyfin.docker.lan;" in r.text
     client.post("/services/apply", headers=hdr(), data={"token": r.text.split('name="token" value="')[1].split('"')[0]})
     assert '"op": "px_regen"' not in client.get("/ap/Router/proxy/body", headers=hdr(htmx=False)).text
+
+
+def test_build_parses_conf_fingerprint():
+    """Regrese 0.33.6: znacka sekce s cislici se neprecetla a otisk se prilepil k ceste konfigurace."""
+    import hashlib
+    conf = proxy.render_conf([], NETS)
+    md5 = hashlib.md5(conf.encode()).hexdigest()
+    out = proxy.demo_text({}, md5)
+    m = proxy.build(out)
+    assert m["main"] == "/etc/nginx/uci.conf" and m["conf_md5"] == md5 and not proxy.conf_stale(m)
+    assert "@@confsum" in proxy.READ_CMD
