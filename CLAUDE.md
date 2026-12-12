@@ -56,7 +56,7 @@ Home Assistant si aplikaci stahuje z repozitáře (`ha store reload` → Aktuali
 3. **Verze:** každé vydání zvedne `version` v `openwrt_admin/config.yaml` (SemVer: PATCH = oprava,
    MINOR = nová funkce, MAJOR = nekompatibilní změna configu) a přidá sekci do `CHANGELOG.md`
    (nejdřív anglicky, `---`, pak česky).
-4. **Commity:** zpráva ASCII bez diakritiky, `X.Y.Z: co se změnilo` (do ~72 znaků). Agent necommituje ani
+4. **Commity:** zpráva **česky**, ASCII bez diakritiky, `X.Y.Z: co se zmenilo` (do ~72 znaků). Agent necommituje ani
    nepushuje sám, pokud ho o to správce výslovně nepožádá.
 5. **UI texty nikdy natvrdo** v šablonách ani v kódu: klíč do obou slovníků `app/i18n/*.json`
    (u počtů plurálové pole). Chybějící klíč je chyba.
