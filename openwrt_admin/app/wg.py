@@ -273,7 +273,8 @@ def _host(h: str) -> str:
 
 def qr_svg(text: str) -> str:
     import segno
-    return segno.make(text, error="m").svg_inline(scale=4, border=2, dark="#000", light="#fff")
+    # viewBox bez width/height: CSS ho zmensi/zvetsi cely (s width/height by CSS obrazek orizlo); okraj 4 moduly dle normy
+    return segno.make(text, error="m").svg_inline(border=4, omitsize=True, dark="#000", light="#fff")
 
 
 # ---------------------------------------------------------------- zapnout / vypnout / smazat

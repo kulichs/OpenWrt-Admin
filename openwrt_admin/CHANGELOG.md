@@ -2,6 +2,11 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.36.3
+- **Fix – WireGuard:** the QR code of a new peer was cut off on the right and at the bottom and could not be scanned (the SVG had a fixed size without a viewBox and CSS made it smaller). Now it scales as a whole, up to 320 px (narrower on a phone), with the standard 4-module quiet zone.
+---
+- **Oprava – WireGuard:** QR kód nového peeru byl vpravo a dole oříznutý a nešel načíst (SVG mělo pevnou velikost bez viewBox a CSS ho zmenšilo). Teď se zmenší celý, max. 320 px (na telefonu méně), s okrajem 4 moduly podle normy.
+
 ## 0.36.2
 - **Fix – WireGuard:** peers created in LuCI (anonymous uci sections) were not shown at all ("No peers yet" despite connected peers). The read used `uci show`, which names anonymous sections `@wireguard_wg0[0]`; now `uci -X show` (real ids like `cfg0a1b2c`, stable also for enable/disable/delete). Allowed IPs without a mask (`192.168.9.10`) work too. Found on a real router.
 ---

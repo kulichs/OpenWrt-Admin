@@ -308,5 +308,5 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 
 /* WireGuard: QR + konfigurace vedle sebe */
 .wg-conf { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
-.wg-qr svg { width: 260px; height: auto; background: #fff; border-radius: 6px; }
+.wg-qr svg { display: block; width: min(320px, 85vw); height: auto; aspect-ratio: 1; background: #fff; border-radius: 6px; }
 .edit .filters + .filters { margin-top: .4rem; }

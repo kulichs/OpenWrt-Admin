@@ -107,7 +107,8 @@ def test_add_qr_script(tmp_path):
     conf = wg.client_conf(m, d, keys, "<x>")
     assert f"PrivateKey = {PRIV}" in conf and "Endpoint = vpn.example.org:51820" in conf and "Address = 10.7.0.5/32" in conf
     assert "AllowedIPs = 10.7.0.0/24, 192.168.1.0/24" in conf and "DNS" not in conf
-    assert wg.qr_svg(conf).startswith("<svg")
+    svg = wg.qr_svg(conf)
+    assert svg.startswith("<svg viewBox=") and "width=" not in svg.split(">")[0]   # jinak CSS QR orizne
 
 
 def test_add_key_script(tmp_path):
