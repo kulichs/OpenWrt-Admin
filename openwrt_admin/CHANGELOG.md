@@ -2,6 +2,11 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.37.1
+- **Wi-Fi client counts per band as HA sensors:** `sensor.openwrt_admin_<ap>_<ssid>_<band>_clients` (`2_4ghz`, `5ghz`, `6ghz`; attribute `band`) next to the existing `…_<ap>_<ssid>_clients`, which still adds both bands up (breakdown in its `bands` attribute). A band whose radio is off stops being updated.
+---
+- **Počty Wi-Fi klientů po pásmech jako senzory v HA:** `sensor.openwrt_admin_<ap>_<ssid>_<pásmo>_clients` (`2_4ghz`, `5ghz`, `6ghz`; atribut `band`) vedle stávajícího `…_<ap>_<ssid>_clients`, který dál sčítá obě pásma (rozpad v atributu `bands`). Pásmo s vypnutým rádiem se přestane aktualizovat.
+
 ## 0.37.0
 - **WireGuard – interface settings** (full access only): router address in the VPN, UDP port and the address from outside; an interface without a firewall zone can be put into the *lan* zone or an own *vpn* zone; a closed port can be opened with a rule. A port change also updates the app's own WAN rule; a rule or forward created elsewhere is reported with its name to be changed by hand. Warnings for peers outside a new network and for the short reconnect (`ifup`).
 - **WireGuard – create an interface** when there is none (or another one): name, address (first free `10.x.0.1/24` suggested), port, firewall *lan* zone or own *vpn* zone (input to the router, forwarding to lan and internet), optional WAN rule for the port. The router's private key is generated on the router (`wg genkey` into a shell variable) and never leaves it.

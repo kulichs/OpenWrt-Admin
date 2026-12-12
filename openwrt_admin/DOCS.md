@@ -399,6 +399,7 @@ With `ha_sensors: true` the app writes the statistics every `ha_sensors_interval
 | `sensor.openwrt_admin_<ap>_<radio>_channel_utilization` | % (attributes channel, htmode, txpower, noise) |
 | `sensor.openwrt_admin_<ap>_clients` | Wi-Fi clients on the AP (attribute `ssids` = count per SSID); `unavailable` when the AP is offline |
 | `sensor.openwrt_admin_<ap>_<ssid>_clients` | clients of the SSID on the AP, both bands added up (attributes `network`, `bands` = per band) |
+| `sensor.openwrt_admin_<ap>_<ssid>_<band>_clients` | clients of the SSID on the AP in one band – `2_4ghz`, `5ghz`, `6ghz` (attributes `band`, `network`) |
 | `sensor.openwrt_admin_ssid_<ssid>_clients` | clients of the SSID on all APs (attribute `aps` = per AP) |
 
 The entities are created on the first write. They have no `unique_id`, so they cannot be renamed in the UI, and after an HA restart they appear again with the next update. The client counts replace scripts on the APs that published them over MQTT – nothing has to run on the AP. They have `state_class: measurement`, so HA keeps long-term statistics and they can go to InfluxDB and be shown in **Grafana**. The Settings page shows how many entities are sent and the last error.
@@ -981,6 +982,7 @@ S `ha_sensors: true` aplikace každých `ha_sensors_interval` sekund zapisuje st
 | `sensor.openwrt_admin_<ap>_<rádio>_channel_utilization` | % (atributy kanál, htmode, výkon, šum) |
 | `sensor.openwrt_admin_<ap>_clients` | Wi-Fi klienti na AP (atribut `ssids` = počet po SSID); `unavailable`, když je AP offline |
 | `sensor.openwrt_admin_<ap>_<ssid>_clients` | klienti SSID na AP, obě pásma sečtená (atributy `network`, `bands` = po pásmech) |
+| `sensor.openwrt_admin_<ap>_<ssid>_<pásmo>_clients` | klienti SSID na AP v jednom pásmu – `2_4ghz`, `5ghz`, `6ghz` (atributy `band`, `network`) |
 | `sensor.openwrt_admin_ssid_<ssid>_clients` | klienti SSID na všech AP (atribut `aps` = po AP) |
 
 Entity vzniknou při prvním zápisu. Nemají `unique_id`, takže je nejde přejmenovat v UI, a po restartu HA se objeví znovu s další aktualizací. Počty klientů nahrazují skripty na AP, které je posílaly přes MQTT – na AP nemusí běžet nic. Mají `state_class: measurement`, takže HA drží dlouhodobé statistiky a jdou do InfluxDB a do **Grafany**. Stránka Nastavení ukazuje, kolik entit se posílá, a poslední chybu.

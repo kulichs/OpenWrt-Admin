@@ -106,3 +106,10 @@ def test_client_sensors():
     assert e["sensor.openwrt_admin_ssid_homewifi_clients"][0] == 9
     assert e["sensor.openwrt_admin_ssid_homewifi_clients"][1]["aps"] == {"AP-Living": 5, "AP-Office": 4}
     assert e["sensor.openwrt_admin_ap_garage_clients"][0] == "unavailable"
+    # zvlast po pasmech
+    assert e["sensor.openwrt_admin_ap_living_homewifi_2_4ghz_clients"][0] == 2
+    assert e["sensor.openwrt_admin_ap_living_homewifi_5ghz_clients"][0] == 3
+    assert e["sensor.openwrt_admin_ap_living_homewifi_5ghz_clients"][1]["band"] == "5 GHz"
+    assert e["sensor.openwrt_admin_ap_office_homewifi_5ghz_clients"][0] == 4
+    assert "sensor.openwrt_admin_ap_office_homewifi_2_4ghz_clients" not in e
+    assert [stats.band_slug(b) for b in ("2,4 GHz", "2.4 GHz", "5 GHz", "6 GHz", "?", "")] == ["2_4ghz", "2_4ghz", "5ghz", "6ghz", "", ""]

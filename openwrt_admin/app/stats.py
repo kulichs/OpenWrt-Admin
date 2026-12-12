@@ -562,9 +562,16 @@ def mbit(v) -> float | None:
     return None if v is None else round(v / 1e6, 3)
 
 
+def band_slug(band: str) -> str:
+    """'2,4 GHz' -> '2_4ghz', '5 GHz' -> '5ghz'; neznamy pas -> ''."""
+    m = re.fullmatch(r"\s*(\d+)(?:[.,](\d+))?\s*GHz\s*", band or "")
+    return (m.group(1) + (f"_{m.group(2)}" if m.group(2) else "") + "ghz") if m else ""
+
+
 def client_entities(aps: list) -> list[tuple[str, object, dict]]:
     """Pocty Wi-Fi klientu (nahrada presence-mqtt na AP): na AP celkem, na AP a SSID, na SSID v cele siti.
-    Stejne SSID na vic radiich (2,4 + 5 GHz) se secte, rozpad podle pasma je v atributu `bands`."""
+    Stejne SSID na vic radiich (2,4 + 5 GHz) se secte, rozpad podle pasma je v atributu `bands` a zvlast v senzorech
+    <ap>_<ssid>_<pasmo>_clients."""
     out: list[tuple[str, object, dict]] = []
     cnt = {"state_class": "measurement", "icon": "mdi:account-multiple", "unit_of_measurement": "clients"}
     net: dict[str, dict] = {}
@@ -588,6 +595,12 @@ def client_entities(aps: list) -> list[tuple[str, object, dict]]:
             out.append((f"sensor.{base}_{slug(ssid)}_clients", e["n"], {
                 **cnt, "friendly_name": f"{ap.name} {ssid} clients", "ssid": ssid, "network": e["network"],
                 "bands": e["bands"]}))
+            for band, n in sorted(e["bands"].items()):     # zvlast po pasmech (2,4 / 5 / 6 GHz)
+                bs = band_slug(band)
+                if bs:
+                    out.append((f"sensor.{base}_{slug(ssid)}_{bs}_clients", n, {
+                        **cnt, "friendly_name": f"{ap.name} {ssid} {band} clients", "ssid": ssid, "band": band,
+                        "network": e["network"]}))
             t = net.setdefault(ssid, {"n": 0, "aps": {}})
             t["n"] += e["n"]
             t["aps"][ap.name] = e["n"]
