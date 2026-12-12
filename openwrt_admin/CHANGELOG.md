@@ -2,6 +2,11 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.36.2
+- **Fix – WireGuard:** peers created in LuCI (anonymous uci sections) were not shown at all ("No peers yet" despite connected peers). The read used `uci show`, which names anonymous sections `@wireguard_wg0[0]`; now `uci -X show` (real ids like `cfg0a1b2c`, stable also for enable/disable/delete). Allowed IPs without a mask (`192.168.9.10`) work too. Found on a real router.
+---
+- **Oprava – WireGuard:** peeři založení v LuCI (anonymní sekce uci) se vůbec neukázali („Zatím žádný peer“, i když byli připojení). Čtení používalo `uci show`, které anonymní sekce pojmenuje `@wireguard_wg0[0]`; teď `uci -X show` (skutečná jména jako `cfg0a1b2c`, stabilní i pro zapnutí/vypnutí/smazání). Funguje i allowed IPs bez masky (`192.168.9.10`). Nalezeno na skutečném routeru.
+
 ## 0.36.1
 - **Fix – WireGuard:** the WAN port check knew only *traffic rules*; a port forward (DNAT) from the WAN to the WireGuard port was reported as "not allowed". Now it shows where the port is forwarded (the target must be an address of the router). Found on a real router.
 ---

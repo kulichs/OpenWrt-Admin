@@ -36,7 +36,7 @@ READ_CMD = (
     "echo @@wg; command -v wg >/dev/null 2>&1 && echo yes\n"
     # soukromy klic rozhrani (pole 2) a PSK peeru (pole 3) se prepisi uz na routeru
     "echo @@dump; wg show all dump 2>/dev/null | awk -F'\\t' 'BEGIN{OFS=\"\\t\"} NF==5{$2=\"-\"} NF==9{$3=\"-\"} {print}'\n"
-    f"echo @@uci; uci -q show network | grep -E '^network\\.[A-Za-z0-9_]+(=(interface|wireguard_[A-Za-z0-9_]+)|\\.({_OPTS})=)'\n"
+    f"echo @@uci; uci -X -q show network | grep -E '^network\\.[A-Za-z0-9_]+(=(interface|wireguard_[A-Za-z0-9_]+)|\\.({_OPTS})=)'\n"
     "echo @@now; date +%s\n"
     "echo @@net; uci -q show network | grep -E '^network\\.[A-Za-z0-9_]+(=interface|\\.(proto|ipaddr|netmask|device)=)'\n"
     "echo @@end\n"

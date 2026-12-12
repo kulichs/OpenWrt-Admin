@@ -28,12 +28,24 @@ def test_read_cmd_hides_secrets(tmp_path):
     awk = wg.READ_CMD.split("wg show all dump 2>/dev/null | ")[1].split("\n")[0]
     r = subprocess.run(["sh", "-c", awk], input=dump, capture_output=True, text=True)
     assert PRIV not in r.stdout and PSK not in r.stdout and K("pub") in r.stdout and K("peer") in r.stdout
-    grep = wg.READ_CMD.split("uci -q show network | ")[1].split("\n")[0]
+    grep = wg.READ_CMD.split("uci -X -q show network | ")[1].split("\n")[0]
     uci = ("network.wg0=interface\nnetwork.wg0.proto='wireguard'\nnetwork.wg0.private_key='" + PRIV + "'\n"
            "network.cfg01=wireguard_wg0\nnetwork.cfg01.preshared_key='" + PSK + "'\nnetwork.cfg01.private_key='" + PRIV
            + "'\nnetwork.cfg01.public_key='" + K("peer") + "'\n")
     r = subprocess.run(["sh", "-c", grep], input=uci, capture_output=True, text=True)
     assert PRIV not in r.stdout and PSK not in r.stdout and "public_key" in r.stdout and "wireguard_wg0" in r.stdout
+
+
+def test_build_anonymous_sections():
+    """Peery zalozene v LuCI jsou anonymni sekce (uci -X: cfgXXXXXX), allowed_ips casto bez masky."""
+    txt = wg.demo_text(wg.demo_model())
+    txt = txt.replace("network.wgphone=", "network.cfg0a1b2c=").replace("network.wgphone.", "network.cfg0a1b2c.")
+    txt = txt.replace("'10.7.0.2/32'", "'10.7.0.2'")
+    m = wg.build(txt)
+    phone = next(p for p in m["peers"] if p["name"] == "phone")
+    assert phone["id"] == "cfg0a1b2c" and phone["allowed"] == ["10.7.0.2"] and phone["online"]
+    assert str(wg.next_ip(m, "wg0")) == "10.7.0.5"
+    assert "uci set network.cfg0a1b2c.disabled=1" in wg.toggle_script(phone, False, MSGS)[0]
 
 
 def test_build_demo():
