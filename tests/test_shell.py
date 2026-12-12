@@ -1,5 +1,6 @@
 """Skripty pro OpenWrt spoustene v shellu s falesnym `uci`: kontrola zastaraleho nahledu (FND-05), omezeni klice."""
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -88,7 +89,9 @@ def test_gate_passes_app_commands_unchanged(gate, name):
     c, e = CMDS[name], {**os.environ, "SSH_CLIENT": "192.168.1.10 5555 22"}
     d = subprocess.run(["sh", "-c", c], capture_output=True, text=True, env=e)
     g = subprocess.run(["sh", "-c", str(gate)], capture_output=True, text=True, env={**e, "SSH_ORIGINAL_COMMAND": c})
-    assert (d.stdout, d.returncode) == (g.stdout, g.returncode)
+    # cas (date +%s za @@now) se mezi obema behy muze posunout o sekundu – neporovnavat
+    same = lambda out: re.sub(r"(@@now\n)[^\n]*", r"\1T", out)  # noqa: E731
+    assert (same(d.stdout), d.returncode) == (same(g.stdout), g.returncode)
 
 
 def test_gate_refuses_other_ip(gate, tmp_path):
