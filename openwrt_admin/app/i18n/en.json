@@ -1298,5 +1298,6 @@
   "wg.once_key": "Fill in the client's private key. The preshared key (PSK) is shown only now.",
   "wg.priv_placeholder": "<client private key>",
   "wg.download": "Download {f}",
-  "wg.result_hint": "Phone: WireGuard app → + → Scan QR code. Computer: import the downloaded file."
+  "wg.result_hint": "Phone: WireGuard app → + → Scan QR code. Computer: import the downloaded file.",
+  "wg.port_fwd": "UDP {port} is forwarded from the WAN to {to} (“{name}”) – the target must be an address of the router."
 }

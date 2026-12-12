@@ -315,12 +315,17 @@ def _valid_net(a: str) -> bool:
 
 # ---------------------------------------------------------------- firewall
 
-def port_open(fw: dict | None, port: str) -> bool | None:
-    """Je UDP port WireGuardu povoleny z WAN? None = nevime (firewall nenacteny)."""
-    if not fw or not fw.get("rules") or not str(port).isdigit():
+def port_open(fw: dict | None, port: str) -> bool | dict | None:
+    """Je UDP port WireGuardu povoleny z WAN? None = nevime (firewall nenacteny), True = pravidlo, dict = presmerovani
+    (DNAT) z WAN na port WireGuardu – {"to": "ip:port", "name"}; jestli ip je router, z firewallu nepoznáme."""
+    if not fw or not (fw.get("rules") or fw.get("redirects")) or not str(port).isdigit():
         return None
     from .firewall import port_in
     wan = {fw.get("wan_zone"), *(fw.get("wan_zones") or [])}
+    for rd in fw.get("redirects") or []:
+        if rd["enabled"] and rd["target"] == "DNAT" and rd["src"] in wan and ("udp" in rd["proto"] or "all" in rd["proto"]) \
+                and rd["dest_port"] and port_in(int(port), rd["dest_port"]):
+            return {"to": f"{rd['dest_ip'] or 'router'}:{port}", "name": rd["name"]}
     for r in fw["rules"]:
         if r["enabled"] and r["target"] == "ACCEPT" and r["src"] in wan and not r["dest"] \
                 and (not r["proto"] or "udp" in r["proto"] or "all" in r["proto"]) \

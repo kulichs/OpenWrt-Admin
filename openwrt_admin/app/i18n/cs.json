@@ -1306,5 +1306,6 @@
   "wg.once_key": "Doplň do konfigurace soukromý klíč klienta. Sdílený klíč (PSK) se ukazuje jen teď.",
   "wg.priv_placeholder": "<soukromý klíč klienta>",
   "wg.download": "Stáhnout {f}",
-  "wg.result_hint": "Telefon: aplikace WireGuard → + → Naskenovat QR kód. Počítač: importovat stažený soubor."
+  "wg.result_hint": "Telefon: aplikace WireGuard → + → Naskenovat QR kód. Počítač: importovat stažený soubor.",
+  "wg.port_fwd": "UDP {port} je z WAN přesměrovaný na {to} („{name}“) – cíl musí být adresa routeru."
 }

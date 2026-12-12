@@ -2,6 +2,11 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.36.1
+- **Fix – WireGuard:** the WAN port check knew only *traffic rules*; a port forward (DNAT) from the WAN to the WireGuard port was reported as "not allowed". Now it shows where the port is forwarded (the target must be an address of the router). Found on a real router.
+---
+- **Oprava – WireGuard:** kontrola portu z WAN znala jen *pravidla provozu*; přesměrování portu (DNAT) z WAN na port WireGuardu hlásila jako „nepovoleno“. Teď ukáže, kam je port přesměrovaný (cíl musí být adresa routeru). Nalezeno na skutečném routeru.
+
 ## 0.36.0
 - **WireGuard on the router** (new tab *WireGuard* next to *Proxy*): per interface the peers with state (connected = handshake within 3 minutes), latest handshake, from where and traffic; router public key, port and a check that the port is open from the WAN.
 - **New peer** with two options: **generate on the router** – keys are made by `wg genkey` on the router on Apply, the client configuration and a **QR code** are shown **only once** and stored nowhere (download as `.conf`); or **paste the client's public key** – the router never sees the client's private key. Always with a preshared key (PSK). IP assigned automatically, tunnel *home networks only* (WireGuard network + internal networks) or *all traffic*, optional DNS via the router; the address from outside is remembered with the interface.

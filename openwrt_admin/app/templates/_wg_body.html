@@ -18,6 +18,7 @@
   <ul class="warnlist">
     {% if not i.up %}<li class="err">⛔ {{ t("wg.err_down", iface=name) }}</li>{% endif %}
     {% if wg_ports[name] is sameas false %}<li>⚠ {{ t("wg.warn_port", port=i.port) }}</li>
+    {% elif wg_ports[name] is mapping %}<li class="muted">✔ {{ t("wg.port_fwd", port=i.port, to=wg_ports[name].to, name=wg_ports[name].name) }}</li>
     {% elif wg_ports[name] %}<li class="muted">✔ {{ t("wg.port_ok", port=i.port) }}</li>{% endif %}
     <li class="muted">{{ t("wg.server_key") }} <span class="mono">{{ i.pubkey or "–" }}</span>{% if i.endpoint %} · {{ t("wg.endpoint") }} <span class="mono">{{ i.endpoint }}</span>{% endif %}</li>
   </ul>

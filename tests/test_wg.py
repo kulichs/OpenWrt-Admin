@@ -132,6 +132,12 @@ def test_port_open():
     fw = {"rules": [{"enabled": True, "target": "ACCEPT", "src": "wan", "dest": "", "proto": ["udp"], "dest_port": "51820"}],
           "wan_zone": "wan"}
     assert wg.port_open(fw, "51820") is True and wg.port_open(fw, "51821") is False and wg.port_open(None, "1") is None
+    fwd = {"rules": [], "wan_zone": "wan", "redirects": [{"enabled": True, "target": "DNAT", "src": "wan", "proto": ["udp"],
+           "src_dport": "51820", "dest_ip": "192.168.1.1", "dest_port": "51820", "name": "WireGuard"}]}
+    assert wg.port_open(fwd, "51820") == {"to": "192.168.1.1:51820", "name": "WireGuard"}
+    assert wg.port_open(fwd, "51821") is False
+    fwd["redirects"][0]["proto"] = ["tcp"]
+    assert wg.port_open(fwd, "51820") is False
 
 
 def test_ha_entities():
