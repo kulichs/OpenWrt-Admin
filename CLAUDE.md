@@ -193,6 +193,9 @@ openwrt_admin/
     templates/, static/
 ```
 
+- **Záložky podle funkcí:** `collector.FEAT_CMD` (součást `_read_system`, končí `@@feat` – bez něj stav neznámý, ne
+  „nic“) → `APState.features` → `store.features` (poslední známý, offline nemaže). `store.has()` / `missing()` řídí
+  `_devtabs.html`; neznámé nebo volba `all_tabs` = vše. Nová volitelná funkce = přidat do `FEATURES`, `FEAT_CMD`, `more.*`.
 - **WireGuard (`app/wg.py`):** jen router, záložka `/ap/{router}/wg`. Rozhraní zakládá správce v LuCI, `wireguard-tools`
   si instaluje sám. **Tajné klíče nikdy z routeru nečíst:** `READ_CMD` přepíše soukromý klíč rozhraní a PSK v `wg show all dump`
   awkem na `-` a z `uci show network` bere jen whitelist voleb (žádné `private_key`/`preshared_key`). Nový peer: klíče buď

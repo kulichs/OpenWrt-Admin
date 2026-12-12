@@ -56,6 +56,7 @@ class APState:
     gate_allow: list = field(default_factory=list)  # /etc/dropbear/owadmin-allow
     gate_script: bool = False
     kind: str = "ap"  # "ap" / "router"
+    features: list[str] | None = None   # co je na zarizeni nainstalovane (FEAT_CMD); None = nezname
     # router: rozhrani z `ubus call network.interface dump`
     interfaces: list[dict[str, Any]] = field(default_factory=list)
     # switch (swconfig): MAC adresy podle portu, ARP tabulka, vlastni MAC, porty switch_vlan z uci
@@ -250,16 +251,34 @@ def parse_key(out: str, st: APState) -> None:
             st.gate_script = True
 
 
+# Volitelne funkce na zarizeni (zalozky / "+ Dalsi"). wg: proto netifd, nastroj wg nebo uz zalozene rozhrani (i po
+# sysupgrade bez balicku – zalozka pak ukaze, co doinstalovat); proxy: nginx nebo konfigurace aplikace pro proxy.
+FEATURES = ("wg", "proxy", "adblock", "banip")
+FEAT_CMD = ("{ [ -f /lib/netifd/proto/wireguard.sh ] || command -v wg >/dev/null || "
+            "uci -q show network | grep -q \"proto='wireguard'\"; } && echo wg; "
+            "{ command -v nginx >/dev/null || [ -s /etc/config/owadmin_proxy ]; } && echo proxy; "
+            "[ -x /etc/init.d/adblock ] && echo adblock; [ -x /etc/init.d/banip ] && echo banip; echo @@feat")
+
+
+def parse_features(out: str) -> list[str] | None:
+    words = out.split()
+    if "@@feat" not in words:
+        return None                     # prikaz nedobehl – radsi nezname nez "nic neni"
+    return [w for w in words if w in FEATURES]
+
+
 async def _read_system(conn, st: APState, timeout: float, keyb64: str = "") -> None:
     """Spolecne pro AP i router: model, verze, uptime, RAM, overlay, spravce balicku, omezeni klice aplikace."""
-    board, info, df_out, pkg, keyout = await asyncio.gather(
+    board, info, df_out, pkg, keyout, feat = await asyncio.gather(
         _ubus(conn, "system", "board", timeout),
         _ubus(conn, "system", "info", timeout),
         _run(conn, "df -k /overlay 2>/dev/null | tail -n 1", timeout),
         _run(conn, "command -v apk >/dev/null && echo apk || (command -v opkg >/dev/null && echo opkg)", timeout),
         _run(conn, key_cmd(keyb64), timeout) if keyb64 else _noop(),
+        _run(conn, FEAT_CMD, timeout),
     )
     st.pkg = pkg.strip()
+    st.features = parse_features(feat)
     parse_key(keyout, st)
 
     if board:

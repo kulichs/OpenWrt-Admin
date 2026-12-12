@@ -50,6 +50,9 @@ configuration:
   radio_scan:
     name: Sken okolních sítí
     description: "Na stránce Rádia povolí tlačítko Skenovat (iwinfo scan): okolní sítě, obsazenost kanálů a doporučení volnějšího kanálu. Rádio při skenu na pár sekund přeskakuje po kanálech, klienti můžou zaznamenat krátký výpadek. Jen plný přístup."
+  all_tabs:
+    name: Všechny záložky
+    description: "Ukazovat u routeru záložky Proxy a WireGuard, i když na routeru nejsou nainstalované. Výchozí (vypnuto): jen to, co na routeru je; chybějící funkce s postupem instalace jsou v záložce „+ Další“."
   update_check_hours:
     name: Kontrola aktualizací (h)
     description: "Jak často se na každém zařízení zjišťují balíčky k aktualizaci (apk/opkg update) a nová verze OpenWrt. 0 = vypnuto."

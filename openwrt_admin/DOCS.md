@@ -47,6 +47,7 @@ notify_random_mac: true      # false = no notifications for random (private) MAC
 new_device_hours: 24         # h, 0 = off: how long a device has the "new" tag
 client_history_days: 30      # days, 0 = off: Wi-Fi client history and roaming (History page)
 radio_scan: false            # true = Scan button on the Radios page (neighbouring networks)
+all_tabs: false              # true = Proxy and WireGuard tabs even when not installed on the router
 update_check_hours: 12       # h, 0 = off: check packages to update and new OpenWrt releases
 backup_interval_days: 7      # days, 0 = off: automatic configuration backup of every device
 backup_keep: 10              # backups kept per device
@@ -478,6 +479,11 @@ Devices with a static IP (typically ESPHome) never ask the router for DHCP, so t
 
 IPs come from the DHCP lease, the reservation, or the ARP tables of the router and APs (marked *static IP*). The router page lists all devices the router knows (lease, reservation or ARP); those that are not on the network right now are in a collapsed **Inactive** section. A device counts as present when it is a Wi-Fi client, is seen on a switch port of an AP, or has a complete entry in the ARP table of the router or an AP – reservations and old DHCP leases alone do not count. The map shows only present devices. The Settings page shows how many names came from each source.
 
+### Tabs by what the router has
+The **Proxy** and **WireGuard** tabs are shown only when the router has them (nginx or the app's proxy configuration; WireGuard support, the `wg` tool or a WireGuard interface). The check is a few quick commands with every router read; the last known state is kept while the router is offline, and until the first read all tabs are shown. A direct link to a hidden tab still works (it shows what to install).
+
+**+ More** (full access only, shown when something is missing): features the app can use with what they do and the install commands – WireGuard (`luci-proto-wireguard`), reverse proxy (`luci-nginx`), adblock (`luci-app-adblock`), banIP (`luci-app-banip`). The app installs nothing; after installing press **Check again** and the tab appears. Option `all_tabs: true` shows all tabs always.
+
 ### Router
 
 The router (the device with `type: router`) is a device of its own, without radios and SSIDs. It has its own tab, card on the overview and page with:
@@ -630,6 +636,7 @@ notify_random_mac: true      # false = neupozorňovat na náhodné (soukromé) M
 new_device_hours: 24         # h, 0 = vypnuto: jak dlouho má zařízení štítek „nové“
 client_history_days: 30      # dny, 0 = vypnuto: historie Wi-Fi klientů a roaming (stránka Historie)
 radio_scan: false            # true = tlačítko Skenovat na stránce Rádia (okolní sítě)
+all_tabs: false              # true = záložky Proxy a WireGuard, i když na routeru nejsou nainstalované
 update_check_hours: 12       # h, 0 = vypnuto: kontrola balíčků k aktualizaci a nové verze OpenWrt
 backup_interval_days: 7      # dny, 0 = vypnuto: automatická záloha konfigurace každého zařízení
 backup_keep: 10              # kolik záloh se drží pro každé zařízení
@@ -1060,6 +1067,11 @@ Zařízení s pevnou IP (typicky ESPHome) o DHCP nežádají, takže router jeji
 4. **statická rezervace DHCP** na routeru (`uci show dhcp`, sekce `host`; štítek *rezervace*).
 
 IP se bere z DHCP, z rezervace, nebo z ARP tabulek routeru a AP (označeno *pevná IP*). Stránka routeru ukazuje všechna zařízení, která router zná (DHCP, rezervace nebo ARP); ta, která teď v síti nejsou, jsou ve sbalené sekci **Neaktivní**. Zařízení je přítomné, když je Wi-Fi klientem, je vidět na portu switche AP, nebo má kompletní záznam v ARP tabulce routeru či AP – samotná rezervace nebo starý DHCP záznam nestačí. Mapa ukazuje jen přítomná zařízení. Na stránce Nastavení je vidět, kolik jmen přišlo z kterého zdroje.
+
+### Záložky podle toho, co router má
+Záložky **Proxy** a **WireGuard** se ukážou, jen když je router má (nginx nebo konfigurace proxy aplikace; podpora WireGuardu, nástroj `wg` nebo rozhraní WireGuardu). Zjišťuje se to pár rychlými příkazy při každém čtení routeru; když je router offline, platí poslední známý stav, a do prvního čtení jsou vidět všechny záložky. Přímý odkaz na skrytou záložku funguje dál (ukáže, co doinstalovat).
+
+**+ Další** (jen plný přístup, jen když něco chybí): funkce, které aplikace umí využít, s popisem a příkazy k instalaci – WireGuard (`luci-proto-wireguard`), reverse proxy (`luci-nginx`), adblock (`luci-app-adblock`), banIP (`luci-app-banip`). Aplikace nic neinstaluje; po instalaci **Zkontrolovat znovu** a záložka se objeví. Volba `all_tabs: true` ukazuje všechny záložky vždy.
 
 ### Router
 

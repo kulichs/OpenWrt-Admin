@@ -1,11 +1,13 @@
-{# zalozky zarizeni pod nadpisem: Prehled | Sluzby (jen OpenWrt zarizeni, ne switch) #}
+{# zalozky zarizeni pod nadpisem. Proxy a WireGuard jen kdyz jsou na routeru (store.feat; nezname / all_tabs = vse),
+   chybejici funkce s postupem instalace v "+ Dalsi" (jen plny pristup). Prave otevrena zalozka se ukaze vzdy. #}
 {% set dev_url = base ~ "/ap/" ~ (ap.name | urlencode) %}
 <nav class="subtabs">
   <a href="{{ dev_url }}" class="{{ 'active' if devtab == 'overview' }}">{{ t("dev.tab_overview") }}</a>
   <a href="{{ dev_url }}/services" class="{{ 'active' if devtab == 'services' }}">{{ t("dev.tab_services") }}</a>
   {% if ap.kind == "router" %}<a href="{{ dev_url }}/dhcp" class="{{ 'active' if devtab == 'dhcp' }}">DHCP</a>
   <a href="{{ dev_url }}/dns" class="{{ 'active' if devtab == 'dns' }}">DNS</a>
-  <a href="{{ dev_url }}/proxy" class="{{ 'active' if devtab == 'proxy' }}">Proxy</a>
-  <a href="{{ dev_url }}/wg" class="{{ 'active' if devtab == 'wg' }}">WireGuard</a>
-  <a href="{{ dev_url }}/firewall" class="{{ 'active' if devtab == 'firewall' }}">Firewall</a>{% endif %}
+  {% if store.has(ap.name, "proxy") or devtab == "proxy" %}<a href="{{ dev_url }}/proxy" class="{{ 'active' if devtab == 'proxy' }}">Proxy</a>{% endif %}
+  {% if store.has(ap.name, "wg") or devtab == "wg" %}<a href="{{ dev_url }}/wg" class="{{ 'active' if devtab == 'wg' }}">WireGuard</a>{% endif %}
+  <a href="{{ dev_url }}/firewall" class="{{ 'active' if devtab == 'firewall' }}">Firewall</a>
+  {% if can_edit and (store.missing(ap.name) or devtab == "more") %}<a href="{{ dev_url }}/more" class="{{ 'active' if devtab == 'more' }}">+ {{ t("dev.tab_more") }}</a>{% endif %}{% endif %}
 </nav>

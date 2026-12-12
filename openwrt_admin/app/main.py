@@ -63,7 +63,7 @@ def load_options() -> dict:
             "update_check_hours": 12, "backup_interval_days": 7, "backup_keep": 10, "switches": [],
             "stats": True, "stats_interval": 5, "ping_targets": list(DEFAULT_PING), "ping_devices": True,
             "traffic_source": "auto", "top_clients": 10, "ha_sensors": False, "ha_sensors_interval": 30,
-            "new_device_hours": 24, "radio_scan": False, "client_history_days": 30}
+            "new_device_hours": 24, "radio_scan": False, "client_history_days": 30, "all_tabs": False}
     if OPTIONS.exists():
         opts.update(json.loads(OPTIONS.read_text()))
     return opts
@@ -179,6 +179,8 @@ class Store:
         self.px_demo: dict = {k: dict(v) for k, v in pxmod.DEMO_UCI.items()}   # demo: uci owadmin_proxy
         self.demo_net_cmds: list[str] = []              # demo: uci prikazy pruvodce siti (network/dhcp/firewall)
         self.demo_ap_cmds: dict[str, list[str]] = {}    # demo: VLAN pridane / odebrane na AP
+        self.features: dict[str, list[str]] = {}         # posledni znamy stav volitelnych funkci (collector.FEAT_CMD)
+        self.demo_features: list[str] = list(collector.FEATURES)
         self.demo_rule_cmds: list[str] = []             # demo: pravidla firewallu (nove, uprava, smazani, poradi)
 
     @staticmethod
@@ -293,6 +295,9 @@ class Store:
                     [[{"name": "dnsmasq-full", "old": "2.91-r1", "new": "2.91-r2"}],
                      [{"name": "hostapd-utils", "old": "2025.08.26~1", "new": "2025.08.26~2"},
                       {"name": "libubox20251010", "old": "2025.10.10~1", "new": "2025.10.10~2"}], [], []])}
+                if self.router:     # demo: na routeru je vse (bez "+ Dalsi"); testy si stav meni
+                    self.router.features = list(self.demo_features)
+                self._remember_features()
                 self.last_poll = time.time()
                 return
             user = self.opts.get("ssh_user", "root")
@@ -325,6 +330,7 @@ class Store:
                 except Exception as e:  # noqa: BLE001 - historie nesmi shodit cteni
                     log.warning("Historie klientu: %s", e)
             self._save_seen()
+            self._remember_features()
             self.last_poll = time.time()
         await self.track_new()
 
@@ -554,13 +560,34 @@ class Store:
                 "ports": ports, "router_error": st.router_error, "switch_errors": st.switch_errors,
                 "updated": st.router_ts, "interval": self.stats_interval}
 
+    def _remember_features(self):
+        """Offline zarizeni (features None) si necha posledni znamy stav – zalozky neblikaji."""
+        for d in [self.router, *self.aps]:
+            if d is not None and d.features is not None:
+                self.features[d.name] = list(d.features)
+
+    def feat(self, name: str) -> list[str] | None:
+        """Co je na zarizeni nainstalovane; None = nevime nebo volba all_tabs -> ukazat vsechno."""
+        if self.opts.get("all_tabs"):
+            return None
+        return self.features.get(name)
+
+    def has(self, name: str, feature: str) -> bool:
+        f = self.feat(name)
+        return f is None or feature in f
+
+    def missing(self, name: str) -> list[str]:
+        f = self.features.get(name)
+        return [] if f is None else [x for x in collector.FEATURES if x not in f]
+
     async def publish_sensors(self):
         top = self.stats.top_clients(int(self.opts.get("top_clients", 10) or 10), self.resolve_host)
         ents = statsmod.ha_entities(self.stats, self.router.name if self.router else "router", self.router_ifaces(), top,
                                     self.switches, self.internet_keys(), radiomod.radio_rows(self.aps, self.stats.util()),
                                     self.aps)
         try:
-            await self.load_wg(max_age=50)
+            if self.router and self.has(self.router.name, "wg"):
+                await self.load_wg(max_age=50)
             ents += wgmod.ha_entities(self.wg if self.wg and "ifaces" in self.wg else None, statsmod.slug)
         except Exception as e:  # noqa: BLE001 - senzory jsou bonus
             log.warning("WireGuard senzory: %s", e)
@@ -2069,6 +2096,42 @@ def _px_ctx(ap: APState, t) -> dict:
             "stale": pxmod.conf_stale(m),
             "dns": {s["name"]: pxmod.dns_state(dm, s["name"], pxmod.router_ips(m)) for s in m["sites"]},
             "targets": targets, "conf_path": pxmod.CONF, "test": store.px_test}
+
+
+@app.get("/ap/{name}/more", response_class=HTMLResponse)
+async def device_more(request: Request, name: str):
+    """"+ Dalsi": volitelne funkce, ktere na routeru chybi, s postupem instalace (aplikace nic neinstaluje)."""
+    ap = store.ap(name)
+    if ap.kind != "router":
+        raise HTTPException(404, "device not found")
+    return render(request, "more.html", page="ap:" + name, ap=ap, autorefresh=False, missing=store.missing(name),
+                  known=name in store.features)
+
+
+@app.post("/ap/{name}/more/recheck", response_class=HTMLResponse)
+async def device_more_recheck(request: Request, name: str):
+    """Zkontrolovat znovu (po instalaci): jen cteni, hned misto cekani na dalsi cteni zarizeni."""
+    require_htmx(request)
+    t = request.state.t
+    ap = store.ap(name)
+    if request.state.user["role"] != "full":
+        return result(request, t("more.recheck"), actions.Result(False, t("msg.no_permission")))
+    if ap.kind != "router":
+        return result(request, t("more.recheck"), actions.Result(False, t("msg.bad_request")))
+    if store.opts.get("demo"):
+        f = list(store.demo_features)
+    else:
+        r = await actions.run(store.cfg(name), store.key, collector.FEAT_CMD, timeout=20, t=t, audit=False)
+        f = collector.parse_features(r.output) if r.ok else None
+    if f is None:
+        return result(request, t("more.recheck"), actions.Result(False, t("more.recheck_failed")))
+    store.features[name] = f
+    ap.features = f
+    store.wg = None if "wg" in f else store.wg        # nove nainstalovane: nacist znovu
+    store.px = None if "proxy" in f else store.px
+    resp = result(request, t("more.recheck"), actions.Result(True, t("more.recheck_ok")))
+    resp.headers["HX-Refresh"] = "true"
+    return resp
 
 
 @app.get("/ap/{name}/proxy", response_class=HTMLResponse)

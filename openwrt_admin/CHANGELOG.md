@@ -2,6 +2,17 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.38.0
+- **Tabs by what the router has:** Proxy and WireGuard are shown only when the router has nginx / the proxy configuration, or WireGuard (netifd support, `wg` or an interface). A few quick commands with every device read (`collector.FEAT_CMD`); offline keeps the last known state, unknown shows everything, a direct link to a hidden tab still works. WireGuard HA sensors are not read when WireGuard is missing.
+- **New tab + More** (full access, only when something is missing): WireGuard, reverse proxy, adblock and banIP with what they do, the install commands and **Check again**. The app still installs nothing.
+- New option `all_tabs` (default off) – all tabs always.
+- Verified: tests (probe parsing, tabs for different states, roles, offline, option, Check again). Tests: `test_hostkeys` no longer depends on the test order.
+---
+- **Záložky podle toho, co router má:** Proxy a WireGuard se ukážou, jen když je na routeru nginx / konfigurace proxy, nebo WireGuard (podpora v netifd, `wg` nebo rozhraní). Pár rychlých příkazů při každém čtení zařízení (`collector.FEAT_CMD`); offline platí poslední známý stav, neznámý stav ukáže vše, přímý odkaz na skrytou záložku funguje dál. Senzory WireGuardu se bez WireGuardu nečtou.
+- **Nová záložka + Další** (plný přístup, jen když něco chybí): WireGuard, reverse proxy, adblock a banIP s popisem, příkazy k instalaci a **Zkontrolovat znovu**. Aplikace dál nic neinstaluje.
+- Nová volba `all_tabs` (výchozí vypnuto) – vždy všechny záložky.
+- Ověřeno: testy (parsování sondy, záložky pro různé stavy, role, offline, volba, Zkontrolovat znovu). Testy: `test_hostkeys` už nezávisí na pořadí testů.
+
 ## 0.37.1
 - **Wi-Fi client counts per band as HA sensors:** `sensor.openwrt_admin_<ap>_<ssid>_<band>_clients` (`2_4ghz`, `5ghz`, `6ghz`; attribute `band`) next to the existing `…_<ap>_<ssid>_clients`, which still adds both bands up (breakdown in its `bands` attribute). A band whose radio is off stops being updated.
 ---

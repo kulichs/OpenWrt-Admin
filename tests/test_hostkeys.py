@@ -68,6 +68,8 @@ def test_tofu(tmp_path):
 
 def test_banner_and_accept_roles(client):
     from conftest import hdr, main
+    if hostkeys.STORE is None:      # predchozi test ho vynuloval; aplikace uz bezi (klient z jineho testu) – demo = bez souboru
+        hostkeys.init(None)
     st = hostkeys.STORE
     st.known["192.168.1.2:22"] = {"fp": "SHA256:old", "type": "ssh-ed25519"}
     st.check("192.168.1.2:22", "ssh-ed25519", "SHA256:new")

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1><span class="dot {{ 'on' if ap.online else 'off' }}"></span> {{ ap.name }} <span class="tag">{{ t("router.kind") }}</span> <span class="muted">{{ ap.host }}</span></h1>
+{% set devtab = "more" %}{% include "_devtabs.html" %}
+{% if not can_edit %}<p class="muted">{{ t("msg.no_permission") }}</p>
+{% else %}
+<p class="muted">{{ t("more.intro") }}</p>
+<div class="panel">
+  <div class="cmd-out"></div>
+  <p><button type="button" class="secondary small" hx-post="{{ base }}/ap/{{ ap.name | urlencode }}/more/recheck"
+       hx-target="previous .cmd-out">↻ {{ t("more.recheck") }}</button>
+    <span class="muted small">{{ t("more.recheck_hint") }}</span></p>
+</div>
+{% if not known %}<div class="panel"><p class="muted">{{ t("more.unknown") }}</p></div>{% endif %}
+{% for f in missing %}
+<div class="panel">
+  <h2>{{ t("more." ~ f ~ "_name") }}</h2>
+  <p>{{ t("more." ~ f ~ "_what") }}</p>
+  <pre class="small">{{ t("more." ~ f ~ "_cmd") }}</pre>
+  <p class="muted small">{{ t("more." ~ f ~ "_hint") }}</p>
+</div>
+{% else %}{% if known %}<div class="panel"><p class="muted">✔ {{ t("more.none") }}</p></div>{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}
