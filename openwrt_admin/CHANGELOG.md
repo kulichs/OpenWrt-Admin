@@ -2,6 +2,17 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.37.0
+- **WireGuard – interface settings** (full access only): router address in the VPN, UDP port and the address from outside; an interface without a firewall zone can be put into the *lan* zone or an own *vpn* zone; a closed port can be opened with a rule. A port change also updates the app's own WAN rule; a rule or forward created elsewhere is reported with its name to be changed by hand. Warnings for peers outside a new network and for the short reconnect (`ifup`).
+- **WireGuard – create an interface** when there is none (or another one): name, address (first free `10.x.0.1/24` suggested), port, firewall *lan* zone or own *vpn* zone (input to the router, forwarding to lan and internet), optional WAN rule for the port. The router's private key is generated on the router (`wg genkey` into a shell variable) and never leaves it.
+- Both are saved with the **safeguard** (backup, countdown, confirmation over a new connection, otherwise the router reverts) and `fw4 check`. Without WireGuard on the router the tab shows the install command (`apk add luci-proto-wireguard`) – the app installs nothing.
+- Verified: tests (validation, commands, key generation failure in a shell, own rule port update, UI in the demo incl. roles and the injection fuzz). Not yet tried on a real router.
+---
+- **WireGuard – nastavení rozhraní** (jen plný přístup): adresa routeru ve VPN, UDP port a adresa zvenku; rozhraní bez zóny firewallu jde dát do zóny *lan* nebo vlastní zóny *vpn*; zavřený port jde otevřít pravidlem. Změna portu upraví i vlastní pravidlo aplikace z WAN; pravidlo nebo přesměrování založené jinde se ohlásí jménem k ruční úpravě. Upozornění na peery mimo novou síť a na krátké odpojení (`ifup`).
+- **WireGuard – založení rozhraní**, když žádné není (nebo další): jméno, adresa (navrhne první volnou `10.x.0.1/24`), port, firewall zóna *lan* nebo vlastní zóna *vpn* (vstup na router, přesměrování do lan a internetu), volitelně pravidlo pro port z WAN. Soukromý klíč routeru vygeneruje router (`wg genkey` do proměnné shellu) a nikdy ho neopustí.
+- Obojí se ukládá s **pojistkou** (záloha, odpočet, potvrzení novým spojením, jinak se router vrátí) a `fw4 check`. Bez WireGuardu na routeru záložka ukáže příkaz k instalaci (`apk add luci-proto-wireguard`) – aplikace nic neinstaluje.
+- Ověřeno: testy (validace, příkazy, selhání generování klíče v shellu, úprava portu ve vlastním pravidle, UI v demu vč. rolí a fuzzu injekce). Na skutečném routeru zatím nevyzkoušeno.
+
 ## 0.36.3
 - **Fix – WireGuard:** the QR code of a new peer was cut off on the right and at the bottom and could not be scanned (the SVG had a fixed size without a viewBox and CSS made it smaller). Now it scales as a whole, up to 320 px (narrower on a phone), with the standard 4-module quiet zone.
 ---

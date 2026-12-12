@@ -3,12 +3,20 @@
 <button type="button" class="{{ cls }}" hx-post="{{ base }}/wg/preview" hx-target="previous .cmd-out"
         hx-vals='{{ vals | tojson }}'>{{ label }}</button>
 {%- endmacro %}
+{% macro zone_pick(lan, sel) -%}
+<div class="filters">
+  <span class="muted small">{{ t("wg.zone_pick") }}</span>
+  {% if lan %}<label class="chk" title="{{ t('wg.zone_lan_title') }}"><input type="radio" name="zone" value="lan"{% if sel == "lan" %} checked{% endif %}> {{ t("wg.zone_lan", zone=lan) }}</label>{% endif %}
+  <label class="chk" title="{{ t('wg.zone_own_title') }}"><input type="radio" name="zone" value="own"{% if sel == "own" %} checked{% endif %}> {{ t("wg.zone_own") }}</label>
+</div>
+{%- endmacro %}
 <div id="wg-body">
 {% if wg.ifaces is not defined %}<p class="err">{{ wg.error or "–" }}</p>{% else %}
 <p class="muted">{{ t("wg.intro") if can_edit else t("wg.readonly") }}</p>
 
-{% if not wg.installed %}<p class="err">⛔ {{ t("wg.err_no_wg") }}</p>{% endif %}
-{% if not wg.ifaces %}<div class="panel"><p class="muted">{{ t("wg.no_iface") }}</p></div>{% endif %}
+{% if not wg.installed or not wg.proto_ok %}<div class="panel"><p class="err">⛔ {{ t("wg.err_no_wg") }}</p>
+  <pre class="small">{{ wg_install }}</pre><p class="muted small">{{ t("wg.install_hint") }}</p></div>
+{% elif not wg.ifaces %}<div class="panel"><p class="muted">{{ t("wg.no_iface") }}</p></div>{% endif %}
 
 {% for name, i in wg.ifaces.items() %}
 {% set ps = wg.peers | selectattr("iface", "equalto", name) | list %}
@@ -17,6 +25,8 @@
     {{ t("wg.connected_n", n=(ps | selectattr("online") | list | length), total=(ps | length)) }}</span></h2>
   <ul class="warnlist">
     {% if not i.up %}<li class="err">⛔ {{ t("wg.err_down", iface=name) }}</li>{% endif %}
+    {% if wg_zones[name] %}<li class="muted">{{ t("wg.zone", zone=wg_zones[name]) }}</li>
+    {% elif wg_fw %}<li>⚠ {{ t("wg.w_no_zone", iface=name) }}</li>{% endif %}
     {% if wg_ports[name] is sameas false %}<li>⚠ {{ t("wg.warn_port", port=i.port) }}</li>
     {% elif wg_ports[name] is mapping %}<li class="muted">✔ {{ t("wg.port_fwd", port=i.port, to=wg_ports[name].to, name=wg_ports[name].name) }}</li>
     {% elif wg_ports[name] %}<li class="muted">✔ {{ t("wg.port_ok", port=i.port) }}</li>{% endif %}
@@ -43,6 +53,23 @@
     {% else %}<tr><td colspan="7" class="muted">{{ t("wg.none") }}</td></tr>{% endfor %}
   </table>
   <p class="muted small">{{ t("wg.traffic_hint") }}</p>
+
+  {% if can_edit and wg.installed and wg.proto_ok %}
+  <details class="inline-edit"><summary>⚙ {{ t("wg.settings") }}</summary>
+    <form class="edit" hx-post="{{ base }}/wg/preview" hx-target="previous .cmd-out">
+      <input type="hidden" name="op" value="wg_iface_set"><input type="hidden" name="iface" value="{{ name }}">
+      <div class="filters">
+        <label>{{ t("wg.address") }} <input name="address" required maxlength="18" class="mono" size="18" value="{{ i.addr4 }}" title="{{ t('wg.address_title') }}"></label>
+        <label>{{ t("wg.port") }} <input name="port" required maxlength="5" size="6" class="mono" value="{{ i.port }}"></label>
+        <label>{{ t("wg.endpoint") }} <input name="endpoint" maxlength="253" class="mono" value="{{ i.endpoint }}" placeholder="vpn.example.org" title="{{ t('wg.endpoint_title') }}"></label>
+      </div>
+      {% if wg_fw and not wg_zones[name] %}{{ zone_pick(wg_lan, "lan" if wg_lan else "own") }}{% endif %}
+      {% if wg_fw and not wg_ports[name] %}<div class="filters"><label class="chk"><input type="checkbox" name="open" value="1" checked> {{ t("wg.open") }}</label></div>{% endif %}
+      <div class="filters"><button type="submit">{{ t("wg.save") }}</button></div>
+      <p class="muted small">{{ t("wg.settings_hint") }}</p>
+    </form>
+  </details>
+  {% endif %}
 
   {% if can_edit and wg.installed and i.up %}
   <details class="inline-edit"><summary>+ {{ t("wg.new") }}</summary>
@@ -73,5 +100,26 @@
   {% endif %}
 </div>
 {% endfor %}
+
+{% if can_edit and wg.installed and wg.proto_ok %}
+<div class="panel">
+  <div class="cmd-out"></div>
+  <details class="inline-edit"{% if not wg.ifaces %} open{% endif %}><summary>+ {{ t("wg.iface_new") }}</summary>
+    <form class="edit" hx-post="{{ base }}/wg/preview" hx-target="previous .cmd-out">
+      <input type="hidden" name="op" value="wg_iface_add">
+      <div class="filters">
+        <label>{{ t("wg.iname") }} <input name="iface" required maxlength="11" size="8" class="mono" value="{{ 'wg0' if 'wg0' not in wg.ifaces and 'wg0' not in wg.uci_ifaces else '' }}"></label>
+        <label>{{ t("wg.address") }} <input name="address" required maxlength="18" size="18" class="mono" value="{{ wg_suggest }}" title="{{ t('wg.address_title') }}"></label>
+        <label>{{ t("wg.port") }} <input name="port" required maxlength="5" size="6" class="mono" value="{{ 51820 + (wg.ifaces | length) }}"></label>
+        <label>{{ t("wg.endpoint") }} <input name="endpoint" maxlength="253" class="mono" placeholder="vpn.example.org" title="{{ t('wg.endpoint_title') }}"></label>
+      </div>
+      {{ zone_pick(wg_lan, "lan" if wg_lan else "own") }}
+      <div class="filters"><label class="chk"><input type="checkbox" name="open" value="1" checked> {{ t("wg.open") }}</label>
+        <button type="submit">{{ t("wg.create") }}</button></div>
+      <p class="muted small">{{ t("wg.iface_hint") }}</p>
+    </form>
+  </details>
+</div>
+{% endif %}
 {% endif %}
 </div>

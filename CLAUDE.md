@@ -200,6 +200,9 @@ openwrt_admin/
   (validace `valid_key` – 32 bajtů base64). Vygenerované klíče jdou jedním řádkem `@@OWAWG@@…` ve výstupu, `take_secret` ho
   vyřízne **před** logováním/auditem; konfigurace + QR (`segno`) se ukážou jednou a nikam se neukládají. Změny = uci + `uci
   commit network` + živě `wg set` (bez `ifup`, ostatní peeři nespadnou). Adresa zvenku v `network.<iface>.owa_endpoint`.
+  Nastavení / založení rozhraní (`check_iface`, `iface_cmds`) jde přes `safe_apply` (network + firewall, pojistka): soukromý
+  klíč rozhraní `K=$(wg genkey)` → `uci set …private_key="$K"`, nikdy do výstupu. Vlastní sekce `owa_wgz_<if>` (zóna),
+  `owa_wgf_<if>_<zóna>` (forwarding), `owa_wg_<if>` (pravidlo portu z WAN – port se mění s rozhraním). Cizí pravidla neměnit.
 - **Reverse proxy (`app/proxy.py`):** jen router, záložka `/ap/{router}/proxy`. nginx si správce instaluje sám
   (`luci-nginx`), aplikace jen zjistí stav (nainstalovaný, běží, uhttpd, `conf.d` v hlavní konfiguraci). Data v **vlastním uci
   balíku** `owadmin_proxy` (pojmenované sekce `owa_px_<hex>`), soubor `/etc/nginx/conf.d/owadmin-proxy.conf` generuje Python

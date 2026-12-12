@@ -182,3 +182,95 @@ def test_ui_flow(client):
     assert "Neplatný veřejný klíč" in text(client.post("/wg/preview", headers=hdr(), data={
         "op": "wg_add", "iface": "wg0", "name": "x", "mode": "key", "pubkey": "$(reboot)", "tunnel": "split"}).text)
     assert ipaddress.ip_address("10.7.0.1")
+
+
+# ---------------------------------------------------------------- rozhrani: nastaveni a zalozeni
+
+FW = {"zones": [{"id": "cfglan", "name": "lan", "networks": ["lan"]}, {"id": "cfgwan", "name": "wan", "networks": ["wan"]}],
+      "wan_zone": "wan", "rules": [], "redirects": []}
+
+
+def test_check_iface_create():
+    m = model()
+    f = {"iface": "wg1", "address": "10.8.0.1/24", "port": "51821", "zone": "lan", "open": "1"}
+    errs, warns, d = wg.check_iface(m, FW, f, T, True)
+    assert errs == [] and d["open"] and d["zone"] == "lan" and d["lan_zone"] == "cfglan"
+    bad = lambda **kw: wg.check_iface(m, FW, {**f, **kw}, T, True)[0]  # noqa: E731
+    assert bad(iface="lan") == ["wg.err_iname"] and bad(iface="wg0") == ["wg.err_iexists iface=wg0"]
+    assert bad(iface="a;b") == ["wg.err_iname"]
+    assert bad(address="10.8.0.0/24") == ["wg.err_addr"] and bad(address="8.8.8.1/24") == ["wg.err_addr"]
+    assert bad(address="$(reboot)") == ["wg.err_addr"]
+    assert bad(address="192.168.1.9/24")[0].startswith("wg.err_overlap") and bad(address="10.7.0.9/24")[0].startswith("wg.err_overlap")
+    assert bad(port="51820") == ["wg.err_port_used port=51820"] and bad(port="70000") == ["wg.err_port"]
+    assert bad(zone="") == ["msg.bad_request"] and bad(endpoint="a b") == ["wg.err_endpoint"]
+    assert wg.check_iface(m, {**FW, "zones": FW["zones"][1:]}, f, T, True)[0] == ["wg.err_no_lan"]
+    m["installed"] = False
+    assert wg.check_iface(m, FW, f, T, True)[0] == ["wg.err_no_wg"]
+
+
+def test_iface_cmds_create_shell(tmp_path):
+    """Zalozeni: klic vygeneruje router do promenne, do uci jde jako "$K" – ve vystupu ani v nahledu neni."""
+    m = model()
+    _, _, d = wg.check_iface(m, FW, {"iface": "wg1", "address": "10.8.0.1/24", "port": "51821", "zone": "own",
+                                     "open": "1", "endpoint": "vpn.example.org"}, T, True)
+    net, fwc = wg.iface_cmds(d)
+    assert PRIV not in " ".join(net + fwc) and 'uci set network.wg1.private_key="$K"' in net
+    assert "uci set firewall.owa_wgz_wg1.name=vpn" in fwc and "uci set firewall.owa_wgf_wg1_wan.dest=wan" in fwc
+    assert "uci set firewall.owa_wg_wg1.dest_port=51821" in fwc
+    assert wg.iface_reload(d, True) == ["/etc/init.d/network reload", "/etc/init.d/firewall reload"]
+    r, log = _box(tmp_path)(" && ".join(net + fwc) + " && echo DONE")
+    assert "DONE" in r.stdout and PRIV not in r.stdout + r.stderr
+    assert f"uci set network.wg1.private_key={PRIV}" in log.read_text()      # klic dosel do uci (falesne uci ho zapsalo)
+
+
+def test_iface_genkey_fail(tmp_path):
+    m = model()
+    _, _, d = wg.check_iface(m, FW, {"iface": "wg1", "address": "10.8.0.1/24", "port": "51821", "zone": "lan"}, T, True)
+    net, _ = wg.iface_cmds(d)
+    run = _box(tmp_path)
+    (tmp_path / "bin" / "wg").write_text("#!/bin/sh\nexit 1\n")
+    r, log = run(" && ".join(net) + " && echo DONE")
+    assert "DONE" not in r.stdout and not log.exists()        # bez klice se nic nezapise
+
+
+def test_check_iface_edit():
+    m = model()
+    own = {**FW, "zones": [*FW["zones"], {"id": "z", "name": "vpn", "networks": ["wg0"]}],
+           "rules": [{"id": "owa_wg_wg0", "name": "Allow-WireGuard-wg0", "enabled": True, "target": "ACCEPT", "src": "wan",
+                      "dest": "", "proto": ["udp"], "dest_port": "51820"}]}
+    f = {"iface": "wg0", "address": "10.7.0.1/24", "port": "51820", "endpoint": "vpn.example.org"}
+    assert wg.check_iface(m, own, f, T, False)[0] == ["msg.no_change"]
+    errs, warns, d = wg.check_iface(m, own, {**f, "port": "51900"}, T, False)
+    net, fwc = wg.iface_cmds(d)
+    assert net == ["uci set network.wg0.listen_port=51900"] and fwc == ["uci set firewall.owa_wg_wg0.dest_port=51900"]
+    assert wg.iface_reload(d, True) == ["ifup wg0", "/etc/init.d/firewall reload"] and "wg.w_reconnect iface=wg0" in warns
+    errs, warns, d = wg.check_iface(m, own, {**f, "address": "10.9.0.1/24"}, T, False)
+    assert wg.iface_cmds(d)[0] == ["uci -q delete network.wg0.addresses", "uci add_list network.wg0.addresses=10.9.0.1/24"]
+    assert any(w.startswith("wg.w_peers_out") and "phone" in w for w in warns)
+    errs, warns, d = wg.check_iface(m, own, {**f, "endpoint": ""}, T, False)
+    assert wg.iface_cmds(d) == (["uci -q delete network.wg0.owa_endpoint"], []) and wg.iface_reload(d, False) == []
+    # bez zony: prirazeni do lan
+    errs, warns, d = wg.check_iface(m, FW, {**f, "zone": "lan"}, T, False)
+    assert wg.iface_cmds(d)[1] == ["uci add_list firewall.cfglan.network=wg0"]
+
+
+def test_ui_iface(client):
+    saved = dict(main.store.wg_demo)
+    try:
+        main.store.wg_demo.clear()
+        main.store.wg = None
+        page = client.get("/ap/Router/wg/body", headers=hdr(htmx=False)).text
+        assert 'value="wg_iface_add"' in page and 'value="wg0"' in page and "10.7.0.1/24" in page
+        r = client.post("/wg/preview", headers=hdr(), data={"op": "wg_iface_add", "iface": "wg0", "address": "10.7.0.1/24",
+                                                            "port": "51830", "zone": "lan", "open": "1"})
+        assert "wg genkey" in r.text and "owa_wg_wg0" in r.text
+        r = client.post("/services/apply", headers=hdr(), data={"token": _tok(r)})
+        assert r.status_code == 200 and "wg0" in main.store.wg["ifaces"]
+        assert "wg_iface" not in client.get("/ap/Router/wg/body", headers=hdr("reader", htmx=False)).text
+        r = client.post("/wg/preview", headers=hdr("reader"), data={"op": "wg_iface_add", "iface": "wg1",
+                                                                     "address": "10.8.0.1/24", "port": "1", "zone": "lan"})
+        assert "token" not in r.text
+    finally:
+        main.store.wg_demo.clear()
+        main.store.wg_demo.update(saved)
+        main.store.wg = None

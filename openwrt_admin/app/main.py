@@ -822,6 +822,8 @@ class Store:
             info["base"] = {ap: self.cfg_base(ap, [pxmod.PKG, *(["dhcp"] if info.get("dns") else [])])}
         elif kind == "wg":
             info["base"] = {ap: self.cfg_base(ap, ["network"])}
+        elif kind == "wgnet":
+            info["base"] = {ap: self.cfg_base(ap, ["network", "firewall"])}
         elif kind == "net":
             info["base"] = {ap: self.cfg_base(ap, ["network", "dhcp", "firewall"])}
         elif kind == "apnet":
@@ -2258,7 +2260,10 @@ def _wg_ctx() -> dict:
     if "ifaces" not in m:
         return {"wg": m}
     ports = {n: wgmod.port_open(store.fw, i["port"]) for n, i in m["ifaces"].items()}
-    return {"wg": m, "wg_ports": ports, "now": time.time()}
+    zones = {n: (wgmod.zone_of(store.fw, n) or {}).get("name", "") for n in m["ifaces"]}
+    return {"wg": m, "wg_ports": ports, "wg_zones": zones, "wg_fw": bool(store.fw and store.fw.get("zones")),
+            "wg_lan": (wgmod.lan_zone(store.fw) or {}).get("name", ""), "wg_suggest": wgmod.suggest_net(m),
+            "wg_install": wgmod.INSTALL, "now": time.time()}
 
 
 @app.get("/ap/{name}/wg", response_class=HTMLResponse)
@@ -2328,6 +2333,26 @@ async def wg_preview(request: Request):
             shown, script = wgmod.delete_script(peer, msgs)
             changes = [t("wg.do_del", name=peer["name"])]
             info.update(id=peer["id"])
+    elif op in ("wg_iface_add", "wg_iface_set"):
+        create = op == "wg_iface_add"
+        errs, ws, d = wgmod.check_iface(m, store.fw, {k: str(form.get(k) or "") for k in
+                                                      ("iface", "address", "port", "endpoint", "zone", "open")}, t, create)
+        if errs:
+            return result(request, title, actions.Result(False, "\n".join(errs)))
+        ncmds, fcmds = wgmod.iface_cmds(d)
+        changes = [t("wg.do_iface_add" if create else "wg.do_iface_set", iface=d["iface"], addr=d["address"], port=d["port"])]
+        if d["zone"] == "lan":
+            changes.append(t("wg.do_zone_lan", iface=d["iface"], zone=d["lan_name"]))
+        elif d["zone"] == "own":
+            changes.append(t("wg.do_zone_own", zone=d["own_name"], to=", ".join(x for x in (d["lan_name"], d["wan_zone"]) if x)))
+        if d["open"]:
+            changes.append(t("wg.do_open", port=d["port"]))
+        info = {"op": op, "uci": "wgnet", "data": d, "fw_cmds": fcmds,
+                "reload": wgmod.iface_reload(d, bool(fcmds)), "changes": changes}
+        shown = ncmds + fcmds
+        token = store.add_svc_pending(r.name, shown, info)
+        return render(request, "_svc_preview.html", ap=r.name, cmds=shown, changes=changes, token=token,
+                      note=t("wg.note_iface"), warns=ws)
     else:
         return result(request, title, actions.Result(False, t("msg.bad_request")))
     info.update(script=script, changes=changes)
@@ -3099,6 +3124,9 @@ async def services_apply(request: Request, token: str = Form(...)):
                 k = wgmod.demo_keys()
                 wg_keys = k if info["data"]["mode"] == "qr" else {"priv": None, "psk": k["psk"], "pub": info["data"]["pubkey"]}
             wgmod.demo_apply(store.wg_demo, info, wg_keys)
+        elif info.get("uci") == "wgnet":
+            wgmod.demo_apply(store.wg_demo, info, None)
+            store.demo_rule_cmds += info["fw_cmds"]
         elif info.get("uci") == "proxy":
             pxmod.demo_apply(store.px_demo, info)
             store.px_demo_md5 = hashlib.md5(info["conf"].encode()).hexdigest()
@@ -3114,6 +3142,9 @@ async def services_apply(request: Request, token: str = Form(...)):
     elif info.get("uci") == "wg":
         r = await proxy_apply(ap, cmds, summary, t, info["script"], base=(info.get("base") or {}).get(ap))
         r.output, wg_keys = wgmod.take_secret(r.output)    # klice jen jednou do odpovedi, nikam jinam
+    elif info.get("uci") == "wgnet":
+        r = await safe_apply(ap, ["network", "firewall"], cmds, info["reload"], summary, t,
+                             check=fwmod.CHECK if info["fw_cmds"] else None, base=(info.get("base") or {}).get(ap))
     elif info.get("uci") == "apnet":
         outs, ok = [], True
         names = list(info["per_ap"])
@@ -3151,6 +3182,12 @@ async def services_apply(request: Request, token: str = Form(...)):
         return resp
     if info.get("uci") == "firewall":
         await store.load_fw(force=True)
+        resp = result(request, title, r)
+        if r.ok:
+            resp.headers["HX-Refresh"] = "true"
+        return resp
+    if info.get("uci") == "wgnet":
+        await asyncio.gather(store.load_wg(force=True), store.load_fw(force=True))
         resp = result(request, title, r)
         if r.ok:
             resp.headers["HX-Refresh"] = "true"

@@ -19,7 +19,7 @@ Testy běží nad **demo režimem** a nic nespouští na routeru ani AP. Skripty
 | `test_hostkeys.py` | změněný klíč SSH zařízení → žádný příkaz neodejde; přijetí jen s plným přístupem |
 | `test_history.py` | historie klientů: úseky, přechody, skákání, AP offline, restart |
 | `test_proxy.py` | reverse proxy: model, validace, kontrola firewallu, soubor pro nginx (se skutečným `nginx -t`, je-li nainstalovaný), skript zápisu v shellu s falešným `uci`/`nginx`/`pidof` (úspěch, návrat), UI v demu |
-| `test_wg.py` | WireGuard: čtení bez tajných klíčů (awk/grep z čtecího příkazu), model z dema, validace nového peeru (jméno, vložený klíč, duplicity, adresa zvenku), skripty v shellu s falešným `wg`/`uci` (klíče z routeru i vložený klíč, PSK jen přes dočasný soubor, soukromý klíč nikam nejde), konfigurace klienta, senzory, UI v demu |
+| `test_wg.py` | WireGuard: čtení bez tajných klíčů (awk/grep z čtecího příkazu), model z dema, validace nového peeru (jméno, vložený klíč, duplicity, adresa zvenku), skripty v shellu s falešným `wg`/`uci` (klíče z routeru i vložený klíč, PSK jen přes dočasný soubor, soukromý klíč nikam nejde), konfigurace klienta, senzory, UI v demu; nastavení a založení rozhraní (validace, příkazy, selhání `wg genkey` v shellu, vlastní pravidlo portu, UI) |
 | `test_misc.py` | Markdown v upozorněních, druhá změna během pojistky |
 | `test_consistency.py` | překlady cs/en, volby `config.yaml` × schéma × překlady × DOCS, verze v CHANGELOGu |
 

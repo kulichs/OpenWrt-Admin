@@ -294,6 +294,9 @@ Tab *WireGuard* on the router. Needs an existing WireGuard interface (`proto wir
   - *Paste the client's public key* – for a client that makes its own keys (desktop app, another router). The result shows the configuration with a placeholder for the client's private key and the PSK.
   - IP = first free address in the interface network; tunnel *home networks only* (WireGuard network + router internal networks) or *all traffic* (`0.0.0.0/0, ::/0`); *DNS via the router* adds the router's WireGuard IP as DNS. *Address from outside* (public IP or DDNS name) is saved with the interface (`owa_endpoint`) for the next peers.
 - **Enable / disable / delete:** uci + `uci commit network`, applied at once with `wg set` – no `ifup`, other peers stay connected.
+- **Interface settings** (full access): address, port, address from outside; firewall zone (*lan* or own *vpn*) when the interface has none; open the port from the WAN. Changing the address or port restarts the interface (`ifup`). The app's own WAN rule (`owa_wg_<iface>`) follows a port change; a rule or forward created elsewhere must be changed by hand (the preview names it).
+- **New interface:** name, address (a free `10.x.0.1/24` is suggested), port, zone *lan* (VPN clients like LAN devices) or own zone *vpn* (input to the router, forwarding to lan and internet), optional WAN rule. The router generates its private key itself. Interface changes are saved with the safeguard (revert if the app cannot reconnect).
+- **Not installed:** the tab shows `apk update && apk add luci-proto-wireguard` (pulls `wireguard-tools` and `kmod-wireguard`).
 - **HA sensors** (`ha_sensors: true`): `sensor.openwrt_admin_wg_<iface>_connected`, `binary_sensor.openwrt_admin_wg_<iface>_<peer>`.
 - **Secrets:** the interface private key and PSKs are removed already on the router when reading; they are never shown, logged or stored by the app.
 
@@ -873,6 +876,9 @@ Záložka *WireGuard* u routeru. Potřebuje existující rozhraní WireGuard (`p
   - *Vložit veřejný klíč klienta* – pro klienta, který si klíče dělá sám (aplikace v PC, jiný router). Výsledek ukáže konfiguraci s místem pro soukromý klíč klienta a PSK.
   - IP = první volná v síti rozhraní; tunel *jen domácí sítě* (síť WireGuardu + vnitřní sítě routeru) nebo *veškerý provoz* (`0.0.0.0/0, ::/0`); *DNS přes router* přidá WireGuard IP routeru jako DNS. *Adresa zvenku* (veřejná IP nebo jméno DDNS) se uloží k rozhraní (`owa_endpoint`) pro další peery.
 - **Zapnout / vypnout / smazat:** uci + `uci commit network`, hned naživo přes `wg set` – bez `ifup`, ostatní peeři nevypadnou.
+- **Nastavení rozhraní** (plný přístup): adresa, port, adresa zvenku; zóna firewallu (*lan* nebo vlastní *vpn*), když rozhraní žádnou nemá; otevření portu z WAN. Změna adresy nebo portu restartuje rozhraní (`ifup`). Vlastní pravidlo aplikace z WAN (`owa_wg_<iface>`) se při změně portu upraví samo; pravidlo nebo přesměrování založené jinde je potřeba upravit ručně (náhled ho jmenuje).
+- **Nové rozhraní:** jméno, adresa (navrhne volnou `10.x.0.1/24`), port, zóna *lan* (klienti VPN jako zařízení v LAN) nebo vlastní zóna *vpn* (vstup na router, přesměrování do lan a internetu), volitelně pravidlo z WAN. Soukromý klíč si router vygeneruje sám. Změny rozhraní se ukládají s pojistkou (návrat, když se aplikace nepřipojí).
+- **Není nainstalováno:** záložka ukáže `apk update && apk add luci-proto-wireguard` (stáhne i `wireguard-tools` a `kmod-wireguard`).
 - **Senzory v HA** (`ha_sensors: true`): `sensor.openwrt_admin_wg_<iface>_connected`, `binary_sensor.openwrt_admin_wg_<iface>_<peer>`.
 - **Tajné klíče:** soukromý klíč rozhraní a PSK se odstraní už na routeru při čtení; aplikace je nikdy neukazuje, neloguje ani neukládá.
 

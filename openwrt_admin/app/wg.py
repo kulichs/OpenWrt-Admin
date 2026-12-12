@@ -34,6 +34,7 @@ _OPTS = "proto|addresses|listen_port|public_key|description|allowed_ips|disabled
         "persistent_keepalive|endpoint_host|endpoint_port|owa_endpoint"
 READ_CMD = (
     "echo @@wg; command -v wg >/dev/null 2>&1 && echo yes\n"
+    "echo @@proto; [ -f /lib/netifd/proto/wireguard.sh ] && echo yes\n"
     # soukromy klic rozhrani (pole 2) a PSK peeru (pole 3) se prepisi uz na routeru
     "echo @@dump; wg show all dump 2>/dev/null | awk -F'\\t' 'BEGIN{OFS=\"\\t\"} NF==5{$2=\"-\"} NF==9{$3=\"-\"} {print}'\n"
     f"echo @@uci; uci -X -q show network | grep -E '^network\\.[A-Za-z0-9_]+(=(interface|wireguard_[A-Za-z0-9_]+)|\\.({_OPTS})=)'\n"
@@ -102,6 +103,7 @@ def build(text: str) -> dict:
                     net, ip = i.network, i.ip
                     break
             ifaces[sid] = {"name": sid, "addresses": addrs, "net": net, "ip": ip,
+                           "addr4": next((x for x in addrs if _v4if(x)), ""),
                            "port": dhcpmod._first(o.get("listen_port")) or live_if.get(sid, {}).get("port", ""),
                            "pubkey": live_if.get(sid, {}).get("pubkey", ""), "up": sid in live_if,
                            "endpoint": dhcpmod._first(o.get("owa_endpoint"))}
@@ -119,7 +121,9 @@ def build(text: str) -> dict:
              "online": bool(live and live["ago"] is not None and live["ago"] < ONLINE_S)}
         peers.append(p)
     nets = dhcpmod.networks(dhcpmod.parse_uci("\n".join(sec.get("net", [])), "network"))
-    return {"ts": time.time(), "installed": "yes" in " ".join(sec.get("wg", [])), "ifaces": ifaces, "peers": peers,
+    return {"ts": time.time(), "installed": "yes" in " ".join(sec.get("wg", [])),
+            "proto_ok": "yes" in " ".join(sec.get("proto", [])), "ifaces": ifaces, "peers": peers,
+            "nets": {k: str(v["net"]) for k, v in nets.items()}, "uci_ifaces": sorted(nets_all(uci)),
             "lan_nets": {k: v for k, v in pxmod.internal_nets(nets).items() if k not in ifaces},
             "error": "" if "end" in sec else "incomplete"}
 
@@ -335,6 +339,219 @@ def port_open(fw: dict | None, port: str) -> bool | dict | None:
     return False
 
 
+# ---------------------------------------------------------------- rozhrani (nastaveni / zalozeni)
+
+ZNAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,10}$")      # jmeno rozhrani i zony (zona max 11 znaku)
+RESERVED = {"loopback", "lan", "wan", "wan6", "globals"}
+INSTALL = "apk update && apk add luci-proto-wireguard"       # stahne i wireguard-tools a kmod-wireguard
+
+
+def nets_all(uci: dict) -> set[str]:
+    return {sid for sid, o in uci.items() if o.get("_type") == "interface"}
+
+
+def zone_of(fw: dict | None, iface: str) -> dict | None:
+    """Zona firewallu, ve ktere je rozhrani (prvni – stejne jako fw4)."""
+    return next((z for z in (fw or {}).get("zones", []) if iface in z["networks"]), None)
+
+
+def lan_zone(fw: dict | None) -> dict | None:
+    return zone_of(fw, "lan")
+
+
+def suggest_net(model: dict) -> str:
+    """Prvni volna /24 pro novou VPN: 10.7.0.0/24, 10.8.0.0/24, ... (nesmi se prekryvat s sitemi routeru)."""
+    used = []
+    for v in (model.get("nets") or {}).values():
+        try:
+            used.append(ipaddress.ip_network(v))
+        except ValueError:
+            pass
+    used += [i["net"] for i in model.get("ifaces", {}).values() if i.get("net")]
+    for b in range(7, 250):
+        n = ipaddress.ip_network(f"10.{b}.0.0/24")
+        if not any(n.overlaps(u) for u in used):
+            return f"10.{b}.0.1/24"
+    return "10.7.0.1/24"
+
+
+def _own_rule(fw: dict | None, iface: str) -> dict | None:
+    return next((r for r in (fw or {}).get("rules", []) if r["id"] == f"owa_wg_{iface}"), None)
+
+
+def check_iface(model: dict, fw: dict | None, form: dict, t, create: bool) -> tuple[list[str], list[str], dict | None]:
+    """Formular rozhrani -> (chyby, varovani, data). create = zalozit nove, jinak upravit existujici."""
+    errs, warns = [], []
+    if not model.get("installed") or not model.get("proto_ok"):
+        return [t("wg.err_no_wg")], [], None
+    name = (form.get("iface") or "").strip()
+    cur = model["ifaces"].get(name)
+    if create:
+        if not ZNAME_RE.match(name) or name.lower() in RESERVED:
+            errs.append(t("wg.err_iname"))
+        elif name in model.get("uci_ifaces", []) or name in model["ifaces"]:
+            errs.append(t("wg.err_iexists", iface=name))
+    elif not cur:
+        return [t("wg.err_iface")], [], None
+    # adresa routeru ve VPN
+    addr = (form.get("address") or "").strip()
+    net = ip = None
+    try:
+        a = ipaddress.ip_interface(addr)
+        if a.version != 4 or not 16 <= a.network.prefixlen <= 30 or not a.network.is_private \
+                or a.ip in (a.network.network_address, a.network.broadcast_address):
+            raise ValueError
+        net, ip = a.network, a.ip
+    except ValueError:
+        errs.append(t("wg.err_addr"))
+    if net:
+        for n, v in (model.get("nets") or {}).items():
+            if n != name and net.overlaps(ipaddress.ip_network(v)):
+                errs.append(t("wg.err_overlap", net=str(net), other=n, onet=v))
+                break
+        for n, i in model["ifaces"].items():
+            if n != name and i.get("net") and net.overlaps(i["net"]):
+                errs.append(t("wg.err_overlap", net=str(net), other=n, onet=str(i["net"])))
+                break
+    port = (form.get("port") or "").strip()
+    if not port.isdigit() or not 1 <= int(port) <= 65535:
+        errs.append(t("wg.err_port"))
+    elif any(n != name and i.get("port") == port for n, i in model["ifaces"].items()):
+        errs.append(t("wg.err_port_used", port=port))
+    endpoint = (form.get("endpoint") or "").strip().lower()
+    if endpoint and not (HOST_RE.match(endpoint) or _is_ip(endpoint)):
+        errs.append(t("wg.err_endpoint"))
+    zone = form.get("zone") or ""
+    zcur = zone_of(fw, name) if not create else None
+    if zone not in ("", "keep", "lan", "own"):
+        errs.append(t("msg.bad_request"))
+    if zone == "lan" and not lan_zone(fw):
+        errs.append(t("wg.err_no_lan"))
+    if zone == "own" and not (fw or {}).get("wan_zone"):
+        errs.append(t("wg.err_no_wan"))
+    if zone in ("lan", "own") and zcur:
+        zone = "keep"                       # uz v zone je – zonu tady nemenime
+    if create and zone not in ("lan", "own"):
+        errs.append(t("msg.bad_request"))
+    open_port = form.get("open") == "1"
+    if open_port and not (fw or {}).get("wan_zone"):
+        errs.append(t("wg.err_no_wan"))
+    if errs:
+        return errs, [], None
+    old = {"address": "", "port": "", "endpoint": ""}
+    if cur:
+        old = {"address": next((x for x in cur["addresses"] if _v4if(x)), ""), "port": cur.get("port") or "",
+               "endpoint": cur.get("endpoint") or ""}
+    d = {"iface": name, "create": create, "address": str(ipaddress.ip_interface(addr)), "port": port,
+         "endpoint": endpoint, "zone": zone, "open": False, "old": old,
+         "keep_addrs": [x for x in (cur or {}).get("addresses", []) if not _v4if(x)],
+         "lan_zone": (lan_zone(fw) or {}).get("id", ""), "lan_name": (lan_zone(fw) or {}).get("name", ""),
+         "wan_zone": (fw or {}).get("wan_zone", ""), "own_name": _own_zone_name(fw, name), "rule": None}
+    opened = port_open(fw, port) if fw else None
+    if open_port and not opened:
+        d["open"] = True
+    own = _own_rule(fw, name)
+    if cur and port != old["port"]:
+        if own:
+            d["rule"] = own["id"]               # nase pravidlo z WAN – port se upravi s rozhranim
+        else:
+            was = _opener(fw, old["port"])
+            if was:
+                warns.append(t("wg.w_port_other", old=old["port"], new=port, name=was))
+                opened = True               # varovani o zavrenem portu by tu jen opakovalo totez
+    if cur and net and d["address"] != old["address"]:
+        out = [p["name"] for p in model["peers"] if p["iface"] == name and p["allowed"]
+               and not all(_inside(a, net) for a in p["allowed"])]
+        if out:
+            warns.append(t("wg.w_peers_out", net=str(net), peers=", ".join(out)))
+    if cur and (d["address"] != old["address"] or port != old["port"]):
+        warns.append(t("wg.w_reconnect", iface=name))
+    if not d["open"] and not opened and fw:
+        warns.append(t("wg.warn_port", port=port))
+    if not create and not zcur and zone not in ("lan", "own"):
+        warns.append(t("wg.w_no_zone", iface=name))
+    changed = create or d["address"] != old["address"] or port != old["port"] or endpoint != old["endpoint"] \
+        or d["open"] or zone in ("lan", "own")
+    if not changed:
+        return [t("msg.no_change")], [], None
+    return [], warns, d
+
+
+def _opener(fw: dict | None, port: str) -> str:
+    """Jmeno pravidla / presmerovani, ktere port otevira z WAN ("" = nic)."""
+    o = port_open(fw, port) if fw else None
+    if isinstance(o, dict):
+        return o["name"]
+    if o:
+        from .firewall import port_in
+        wan = {fw.get("wan_zone"), *(fw.get("wan_zones") or [])}
+        return next((r["name"] for r in fw["rules"] if r["enabled"] and r["target"] == "ACCEPT" and r["src"] in wan
+                     and not r["dest"] and (not r["proto"] or "udp" in r["proto"] or "all" in r["proto"])
+                     and (not r["dest_port"] or port_in(int(port), r["dest_port"]))), "?")
+    return ""
+
+
+def _v4if(a: str) -> bool:
+    try:
+        return ipaddress.ip_interface(a).version == 4
+    except ValueError:
+        return False
+
+
+def _inside(a: str, net) -> bool:
+    try:
+        return ipaddress.ip_network(a, strict=False).subnet_of(net)
+    except (ValueError, TypeError):
+        return False
+
+
+def _own_zone_name(fw: dict | None, iface: str) -> str:
+    names = {z["name"] for z in (fw or {}).get("zones", [])}
+    return "vpn" if "vpn" not in names else iface
+
+
+def iface_cmds(d: dict) -> tuple[list[str], list[str]]:
+    """(prikazy network, prikazy firewall). Soukromy klic rozhrani vygeneruje router do promenne – nikam se nevypisuje."""
+    n = d["iface"]
+    i = f"network.{n}"
+    net: list[str] = []
+    if d["create"]:
+        net += ["K=$(wg genkey)", '[ -n "$K" ]', f"uci set {i}=interface", f"uci set {i}.proto='wireguard'",
+                f'uci set {i}.private_key="$K"']
+    if d["create"] or d["port"] != d["old"]["port"]:
+        net.append(f"uci set {i}.listen_port={q(d['port'])}")
+    if d["create"] or d["address"] != d["old"]["address"]:
+        if not d["create"]:
+            net.append(f"uci -q delete {i}.addresses")
+        net += [f"uci add_list {i}.addresses={q(a)}" for a in [d["address"], *d["keep_addrs"]]]
+    if d["endpoint"] != d["old"]["endpoint"]:
+        net.append(f"uci set {i}.owa_endpoint={q(d['endpoint'])}" if d["endpoint"] else f"uci -q delete {i}.owa_endpoint")
+    fwc: list[str] = []
+    if d["zone"] == "lan":
+        fwc.append(f"uci add_list firewall.{d['lan_zone']}.network={q(n)}")
+    elif d["zone"] == "own":
+        z, zn = f"firewall.owa_wgz_{n}", d["own_name"]
+        fwc += [f"uci set {z}=zone", f"uci set {z}.name={q(zn)}", f"uci add_list {z}.network={q(n)}",
+                f"uci set {z}.input='ACCEPT'", f"uci set {z}.output='ACCEPT'", f"uci set {z}.forward='REJECT'"]
+        for dest in dict.fromkeys(x for x in (d["lan_name"], d["wan_zone"]) if x):
+            f = f"firewall.owa_wgf_{n}_{re.sub(r'[^A-Za-z0-9_]', '_', dest)}"
+            fwc += [f"uci set {f}=forwarding", f"uci set {f}.src={q(zn)}", f"uci set {f}.dest={q(dest)}"]
+    if d["open"]:
+        r = f"firewall.owa_wg_{n}"
+        fwc += [f"uci set {r}=rule", f"uci set {r}.name={q('Allow-WireGuard-' + n)}", f"uci set {r}.src={q(d['wan_zone'])}",
+                f"uci set {r}.proto='udp'", f"uci set {r}.dest_port={q(d['port'])}", f"uci set {r}.target='ACCEPT'"]
+    elif d.get("rule"):
+        fwc.append(f"uci set firewall.{d['rule']}.dest_port={q(d['port'])}")
+    return net, fwc
+
+
+def iface_reload(d: dict, fw_changed: bool) -> list[str]:
+    n = d["iface"]
+    r = ["/etc/init.d/network reload"] if d["create"] else \
+        ([f"ifup {n}"] if d["address"] != d["old"]["address"] or d["port"] != d["old"]["port"] else [])
+    return r + (["/etc/init.d/firewall reload"] if fw_changed else [])
+
+
 # ---------------------------------------------------------------- senzory
 
 def ha_entities(model: dict | None, slug) -> list[tuple[str, object, dict]]:
@@ -376,14 +593,18 @@ def demo_model() -> dict[str, dict]:
 
 def demo_text(model: dict[str, dict]) -> str:
     now = int(time.time())
-    dump = [f"wg0\t-\t{DEMO_KEYS['srv']}\t51820\toff"]
+    dump = []
+    for sid, o in model.items():
+        if o["_type"] == "interface" and o.get("proto") == "wireguard":
+            pub = DEMO_KEYS["srv"] if sid == "wg0" else base64.b64encode(f"demo-{sid}".encode().ljust(32, b"0")).decode()
+            dump.append(f"{sid}\t-\t{pub}\t{o.get('listen_port', '51820')}\toff")
     live = {"wgphone": ("198.51.100.23:41020", now - 40, 18_400_000, 210_500_000),
             "wglaptop": ("203.0.113.9:51001", now - 3 * 3600, 2_100_000, 9_800_000)}
     for sid, o in model.items():
-        if o["_type"] == "wireguard_wg0" and o.get("disabled") != "1":
+        if o["_type"].startswith("wireguard_") and o.get("disabled") != "1" and o["_type"][10:] in model:
             ep, hs, rx, tx = live.get(sid, ("(none)", 0, 0, 0))
-            dump.append(f"wg0\t{o['public_key']}\t-\t{ep}\t{','.join(o['allowed_ips'])}\t{hs}\t{rx}\t{tx}\t25")
-    return ("@@wg\nyes\n@@dump\n" + "\n".join(dump) + f"\n@@uci\n{dhcpmod.to_uci_pkg(model, 'network')}\n@@now\n{now}\n"
+            dump.append(f"{o['_type'][10:]}\t{o['public_key']}\t-\t{ep}\t{','.join(o['allowed_ips'])}\t{hs}\t{rx}\t{tx}\t25")
+    return ("@@wg\nyes\n@@proto\nyes\n@@dump\n" + "\n".join(dump) + f"\n@@uci\n{dhcpmod.to_uci_pkg(model, 'network')}\n@@now\n{now}\n"
             f"@@net\n{dhcpmod.DEMO_NET}\n@@end\n")
 
 
@@ -400,6 +621,15 @@ def demo_apply(model: dict[str, dict], info: dict, keys: dict | None):
         model[info["id"]]["disabled"] = "0" if info["enable"] else "1"
     elif op == "wg_del":
         model.pop(info["id"], None)
+    elif op in ("wg_iface_add", "wg_iface_set"):
+        d = info["data"]
+        o = model.setdefault(d["iface"], {"_type": "interface", "proto": "wireguard"})
+        o["listen_port"] = d["port"]
+        o["addresses"] = [d["address"], *d["keep_addrs"]]
+        if d["endpoint"]:
+            o["owa_endpoint"] = d["endpoint"]
+        else:
+            o.pop("owa_endpoint", None)
 
 
 def demo_keys() -> dict:
