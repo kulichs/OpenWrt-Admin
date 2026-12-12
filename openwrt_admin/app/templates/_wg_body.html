@@ -1,0 +1,76 @@
+{# obsah zalozky WireGuard – vklada se primo, nebo pres htmx (/ap/<router>/wg/body) #}
+{% macro pv(vals, label, cls="secondary small") -%}
+<button type="button" class="{{ cls }}" hx-post="{{ base }}/wg/preview" hx-target="previous .cmd-out"
+        hx-vals='{{ vals | tojson }}'>{{ label }}</button>
+{%- endmacro %}
+<div id="wg-body">
+{% if wg.ifaces is not defined %}<p class="err">{{ wg.error or "–" }}</p>{% else %}
+<p class="muted">{{ t("wg.intro") if can_edit else t("wg.readonly") }}</p>
+
+{% if not wg.installed %}<p class="err">⛔ {{ t("wg.err_no_wg") }}</p>{% endif %}
+{% if not wg.ifaces %}<div class="panel"><p class="muted">{{ t("wg.no_iface") }}</p></div>{% endif %}
+
+{% for name, i in wg.ifaces.items() %}
+{% set ps = wg.peers | selectattr("iface", "equalto", name) | list %}
+<div class="panel">
+  <h2>{{ name }} <span class="muted small">{{ i.addresses | join(", ") }} · UDP {{ i.port or "–" }} ·
+    {{ t("wg.connected_n", n=(ps | selectattr("online") | list | length), total=(ps | length)) }}</span></h2>
+  <ul class="warnlist">
+    {% if not i.up %}<li class="err">⛔ {{ t("wg.err_down", iface=name) }}</li>{% endif %}
+    {% if wg_ports[name] is sameas false %}<li>⚠ {{ t("wg.warn_port", port=i.port) }}</li>
+    {% elif wg_ports[name] %}<li class="muted">✔ {{ t("wg.port_ok", port=i.port) }}</li>{% endif %}
+    <li class="muted">{{ t("wg.server_key") }} <span class="mono">{{ i.pubkey or "–" }}</span>{% if i.endpoint %} · {{ t("wg.endpoint") }} <span class="mono">{{ i.endpoint }}</span>{% endif %}</li>
+  </ul>
+  <div class="cmd-out"></div>
+  <table class="list">
+    <thead><tr><th>{{ t("wg.peer") }}</th><th>IP</th><th>{{ t("wg.state") }}</th><th>{{ t("wg.handshake") }}</th><th>{{ t("wg.from") }}</th><th class="num">↓ / ↑</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    {% for p in ps %}{% set lv = p.live or {} %}
+    <tr class="{{ 'row-off' if p.disabled }}">
+      <td><b>{{ p.name }}</b><br><span class="mono muted small" title="{{ p.pubkey }}">{{ p.pubkey[:10] }}…</span></td>
+      <td class="mono small">{{ p.allowed | join(", ") }}</td>
+      <td>{% if p.disabled %}<span class="tag svc-stopped">{{ t("wg.off") }}</span>
+        {% elif p.online %}<span class="tag svc-running">{{ t("wg.online") }}</span>
+        {% else %}<span class="tag">{{ t("wg.idle") }}</span>{% endif %}</td>
+      <td class="small">{{ (lv.handshake | ago) if lv.handshake else t("wg.never") }}</td>
+      <td class="mono small">{{ lv.endpoint or "–" }}</td>
+      <td class="num small">{{ (lv.tx or 0) | bytes }} / {{ (lv.rx or 0) | bytes }}</td>
+      {% if can_edit %}<td class="btns">
+        {{ pv({"op": "wg_toggle", "id": p.id, "enable": "1" if p.disabled else "0"}, t("wg.turn_on") if p.disabled else t("wg.turn_off")) }}
+        {{ pv({"op": "wg_del", "id": p.id}, "✕") }}
+      </td>{% endif %}
+    </tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ t("wg.none") }}</td></tr>{% endfor %}
+  </table>
+  <p class="muted small">{{ t("wg.traffic_hint") }}</p>
+
+  {% if can_edit and wg.installed and i.up %}
+  <details class="inline-edit"><summary>+ {{ t("wg.new") }}</summary>
+    <form class="edit" hx-post="{{ base }}/wg/preview" hx-target="previous .cmd-out">
+      <input type="hidden" name="op" value="wg_add"><input type="hidden" name="iface" value="{{ name }}">
+      <div class="filters">
+        <label>{{ t("wg.name") }} <input name="name" required maxlength="32" placeholder="telefon"></label>
+        <label>{{ t("wg.endpoint") }} <input name="endpoint" maxlength="253" class="mono" value="{{ i.endpoint }}" placeholder="vpn.example.org" title="{{ t('wg.endpoint_title') }}"></label>
+      </div>
+      <div class="filters">
+        <span class="muted small">{{ t("wg.key") }}</span>
+        <label class="chk"><input type="radio" name="mode" value="qr" checked onclick="this.form.querySelector('.wg-pub').hidden=true"> {{ t("wg.mode_qr") }}</label>
+        <label class="chk"><input type="radio" name="mode" value="key" onclick="this.form.querySelector('.wg-pub').hidden=false"> {{ t("wg.mode_key") }}</label>
+      </div>
+      <div class="filters wg-pub" hidden>
+        <label>{{ t("wg.pubkey") }} <input name="pubkey" maxlength="44" class="mono" size="48" placeholder="xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg="></label>
+      </div>
+      <div class="filters">
+        <span class="muted small">{{ t("wg.tunnel") }}</span>
+        <label class="chk" title="{{ t('wg.split_title') }}"><input type="radio" name="tunnel" value="split" checked> {{ t("wg.split") }}</label>
+        <label class="chk" title="{{ t('wg.full_title') }}"><input type="radio" name="tunnel" value="full"> {{ t("wg.full") }}</label>
+        <label class="chk"><input type="checkbox" name="dns" value="1" checked> {{ t("wg.dns") }}</label>
+        <button type="submit">{{ t("dhcp.add") }}</button>
+      </div>
+      <p class="muted small">{{ t("wg.new_hint") }}</p>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+</div>

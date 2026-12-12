@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
-from . import actions, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, proxy as pxmod, rules as rulemod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
+from . import actions, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, proxy as pxmod, rules as rulemod, wg as wgmod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
 from .collector import APConfig, APState, band_of, collect_ap, collect_router, norm_band, parse_host_port
 from . import collector
 from .demo import demo_router, demo_scan, demo_states, demo_switch
@@ -174,6 +174,8 @@ class Store:
         self.px: dict | None = None                     # reverse proxy na routeru (proxy.build)
         self.px_test: dict | None = None                # posledni test jmen z routeru {ts, codes}
         self.px_demo_md5: str | None = None             # demo: otisk "souboru na routeru"
+        self.wg: dict | None = None                     # WireGuard na routeru (wg.build)
+        self.wg_demo: dict = wgmod.demo_model()         # demo: uci network (jen WireGuard)
         self.px_demo: dict = {k: dict(v) for k, v in pxmod.DEMO_UCI.items()}   # demo: uci owadmin_proxy
         self.demo_net_cmds: list[str] = []              # demo: uci prikazy pruvodce siti (network/dhcp/firewall)
         self.demo_ap_cmds: dict[str, list[str]] = {}    # demo: VLAN pridane / odebrane na AP
@@ -557,6 +559,11 @@ class Store:
         ents = statsmod.ha_entities(self.stats, self.router.name if self.router else "router", self.router_ifaces(), top,
                                     self.switches, self.internet_keys(), radiomod.radio_rows(self.aps, self.stats.util()),
                                     self.aps)
+        try:
+            await self.load_wg(max_age=50)
+            ents += wgmod.ha_entities(self.wg if self.wg and "ifaces" in self.wg else None, statsmod.slug)
+        except Exception as e:  # noqa: BLE001 - senzory jsou bonus
+            log.warning("WireGuard senzory: %s", e)
         self.sensor_count = len(ents)
         if self.opts.get("demo") or not os.environ.get("SUPERVISOR_TOKEN"):
             self.sensor_status = "demo"
@@ -746,6 +753,24 @@ class Store:
             m["error"] = res.output[-300:]
         self.px = m
 
+    async def load_wg(self, max_age: float = 60.0, force: bool = False):
+        """WireGuard na routeru – jen cteni, bez soukromych klicu a PSK (wg.READ_CMD), bez zapisu do logu routeru."""
+        r = self.router
+        if not r or (not force and self.wg and time.time() - self.wg["ts"] < max_age):
+            return
+        if self.opts.get("demo"):
+            self.wg = wgmod.build(wgmod.demo_text(self.wg_demo))
+            return
+        if not r.online:
+            self.wg = {"ts": time.time(), "error": r.error or "offline"}
+            return
+        res = await actions.run(self.cfg(r.name), self.key, wgmod.READ_CMD + "\n" + safeapply.hash_cmd(["network"]),
+                                timeout=30, audit=False)
+        m = wgmod.build(self._take_hash(r.name, res.output))
+        if m["error"] and not res.ok:
+            m["error"] = res.output[-300:]
+        self.wg = m
+
     async def load_vlans(self, max_age: float = 60.0, force: bool = False):
         """Prehled VLAN: site a SSID routeru a vsech AP (jen cteni, bez zapisu do logu zarizeni)."""
         if not force and self.vl and time.time() - self.vl["ts"] < max_age:
@@ -795,6 +820,8 @@ class Store:
             info["base"] = {ap: self.cfg_base(ap, ["dhcp"])}
         elif kind == "proxy":
             info["base"] = {ap: self.cfg_base(ap, [pxmod.PKG, *(["dhcp"] if info.get("dns") else [])])}
+        elif kind == "wg":
+            info["base"] = {ap: self.cfg_base(ap, ["network"])}
         elif kind == "net":
             info["base"] = {ap: self.cfg_base(ap, ["network", "dhcp", "firewall"])}
         elif kind == "apnet":
@@ -2224,6 +2251,91 @@ async def proxy_preview(request: Request):
                   note=t("px.note"), warns=warns)
 
 
+# ---------------------------------------------------------------- WireGuard (router)
+
+def _wg_ctx() -> dict:
+    m = store.wg or {}
+    if "ifaces" not in m:
+        return {"wg": m}
+    ports = {n: wgmod.port_open(store.fw, i["port"]) for n, i in m["ifaces"].items()}
+    return {"wg": m, "wg_ports": ports, "now": time.time()}
+
+
+@app.get("/ap/{name}/wg", response_class=HTMLResponse)
+async def device_wg(request: Request, name: str):
+    ap = store.ap(name)
+    if ap.kind != "router":
+        raise HTTPException(404, "device not found")
+    fresh = store.wg and store.fw and time.time() - min(store.wg["ts"], store.fw["ts"]) < SVC_FRESH
+    return render(request, "wg.html", page="ap:" + name, ap=ap, ready=bool(fresh), autorefresh=False,
+                  **(_wg_ctx() if fresh else {}))
+
+
+@app.get("/ap/{name}/wg/body", response_class=HTMLResponse)
+async def device_wg_body(request: Request, name: str):
+    ap = store.ap(name)
+    if ap.kind != "router":
+        raise HTTPException(404, "device not found")
+    await asyncio.gather(store.load_wg(max_age=SVC_FRESH), store.load_fw(max_age=SVC_FRESH))
+    return render(request, "_wg_body.html", ap=ap, **_wg_ctx())
+
+
+@app.post("/wg/preview", response_class=HTMLResponse)
+async def wg_preview(request: Request):
+    """Nahled zmeny WireGuardu. Klice novych peeru vznikaji az na routeru pri Pouzit (v nahledu jen $PRIV/$PSK)."""
+    require_htmx(request)
+    t = request.state.t
+    title = t("preview.title")
+    if request.state.user["role"] != "full":
+        return result(request, title, actions.Result(False, t("msg.no_permission")))
+    r = store.router
+    if not r:
+        return result(request, title, actions.Result(False, t("msg.bad_request")))
+    await asyncio.gather(store.load_wg(max_age=SVC_FRESH), store.load_fw(max_age=SVC_FRESH))
+    m = store.wg or {}
+    if "ifaces" not in m:
+        return result(request, title, actions.Result(False, m.get("error") or t("msg.bad_request")))
+    form = await request.form()
+    op = str(form.get("op") or "")
+    msgs = {"ok": t("wg.applied"), "reverted": t("msg.reverted"), "keys": t("wg.err_keys"),
+            "no_wg": t("wg.err_no_wg"), "live_failed": t("wg.live_failed")}
+    warns: list[str] = []
+    info: dict = {"op": op, "uci": "wg"}
+    if op == "wg_add":
+        errs, d = wgmod.check_add(m, {k: str(form.get(k) or "") for k in
+                                      ("iface", "name", "endpoint", "mode", "pubkey", "tunnel", "dns")}, t)
+        if errs:
+            return result(request, title, actions.Result(False, "\n".join(errs)))
+        shown, script = wgmod.add_script(m, d, msgs)
+        changes = [t("wg.do_add", name=d["name"], ip=d["ip"], iface=d["iface"])]
+        info.update(data=d, model=m)
+        if d["mode"] == "qr":
+            warns.append(t("wg.note_qr"))
+        if wgmod.port_open(store.fw, m["ifaces"][d["iface"]]["port"]) is False:
+            warns.append(t("wg.warn_port", port=m["ifaces"][d["iface"]]["port"]))
+    elif op in ("wg_toggle", "wg_del"):
+        peer = next((p for p in m["peers"] if p["id"] == str(form.get("id") or "")), None)
+        if not peer or not wgmod.valid_key(peer["pubkey"]):
+            return result(request, title, actions.Result(False, t("msg.bad_request")))
+        if op == "wg_toggle":
+            on = form.get("enable") == "1"
+            if on == (not peer["disabled"]):
+                return result(request, title, actions.Result(False, t("msg.no_change")))
+            shown, script = wgmod.toggle_script(peer, on, msgs)
+            changes = [t("wg.do_on" if on else "wg.do_off", name=peer["name"])]
+            info.update(id=peer["id"], enable=on)
+        else:
+            shown, script = wgmod.delete_script(peer, msgs)
+            changes = [t("wg.do_del", name=peer["name"])]
+            info.update(id=peer["id"])
+    else:
+        return result(request, title, actions.Result(False, t("msg.bad_request")))
+    info.update(script=script, changes=changes)
+    token = store.add_svc_pending(r.name, shown, info)
+    return render(request, "_svc_preview.html", ap=r.name, cmds=shown, changes=changes, token=token,
+                  note=t("wg.note"), warns=warns)
+
+
 @app.post("/dns/lookup", response_class=HTMLResponse)
 async def dns_lookup(request: Request, name: str = Form("")):
     """Test prekladu pres dnsmasq na routeru – jen cteni, smi i uzivatel jen pro cteni."""
@@ -2942,6 +3054,7 @@ async def services_apply(request: Request, token: str = Form(...)):
         return result(request, title, actions.Result(False, t("msg.preview_expired")))
     _, ap, cmds, info = entry
     summary = "; ".join(info.get("changes") or [])
+    wg_keys: dict | None = None
     log.info("%s: %s na %s", who(request), summary, ap)
     if store.opts.get("demo"):
         await asyncio.sleep(0.5)
@@ -2981,6 +3094,11 @@ async def services_apply(request: Request, token: str = Form(...)):
             store.fw_demo.pop(info["id"], None)
         elif info.get("uci") == "dhcp":
             dhcpmod.demo_apply(store.dhcp_demo, info)
+        elif info.get("uci") == "wg":
+            if info.get("op") == "wg_add":
+                k = wgmod.demo_keys()
+                wg_keys = k if info["data"]["mode"] == "qr" else {"priv": None, "psk": k["psk"], "pub": info["data"]["pubkey"]}
+            wgmod.demo_apply(store.wg_demo, info, wg_keys)
         elif info.get("uci") == "proxy":
             pxmod.demo_apply(store.px_demo, info)
             store.px_demo_md5 = hashlib.md5(info["conf"].encode()).hexdigest()
@@ -2993,6 +3111,9 @@ async def services_apply(request: Request, token: str = Form(...)):
         r = await dhcp_apply(ap, cmds, summary, t, info.get("script"), base=(info.get("base") or {}).get(ap))
     elif info.get("uci") == "proxy":
         r = await proxy_apply(ap, cmds, summary, t, info["script"], base=(info.get("base") or {}).get(ap))
+    elif info.get("uci") == "wg":
+        r = await proxy_apply(ap, cmds, summary, t, info["script"], base=(info.get("base") or {}).get(ap))
+        r.output, wg_keys = wgmod.take_secret(r.output)    # klice jen jednou do odpovedi, nikam jinam
     elif info.get("uci") == "apnet":
         outs, ok = [], True
         names = list(info["per_ap"])
@@ -3030,6 +3151,17 @@ async def services_apply(request: Request, token: str = Form(...)):
         return resp
     if info.get("uci") == "firewall":
         await store.load_fw(force=True)
+        resp = result(request, title, r)
+        if r.ok:
+            resp.headers["HX-Refresh"] = "true"
+        return resp
+    if info.get("uci") == "wg":
+        await store.load_wg(force=True)
+        if r.ok and info.get("op") == "wg_add" and wg_keys:
+            d = info["data"]
+            conf = wgmod.client_conf(info["model"], d, wg_keys, t("wg.priv_placeholder"))
+            return render(request, "_wg_result.html", r=r, d=d, conf=conf, qr=wgmod.qr_svg(conf) if wg_keys.get("priv") else "",
+                          fname=re.sub(r"[^A-Za-z0-9_-]", "_", d["name"]) + ".conf")
         resp = result(request, title, r)
         if r.ok:
             resp.headers["HX-Refresh"] = "true"

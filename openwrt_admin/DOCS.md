@@ -285,6 +285,18 @@ Recommended ways:
 - **No open ports** – WireGuard on OpenWrt (the internal names such as `jellyfin.docker.lan` then work from outside too), Tailscale, or Cloudflare Tunnel.
 - **Both together** – public names on the server proxy, internal names on the router proxy, and split DNS on the **DNS** tab so that the public name resolves to the internal address at home.
 
+### WireGuard (router)
+Tab *WireGuard* on the router. Needs an existing WireGuard interface (`proto wireguard`, created in LuCI) and `wireguard-tools` on the router – the app installs nothing.
+
+- **Overview:** per interface address, port, router public key, connected peers; per peer IP, state (*connected* = handshake within 3 minutes, *not connected*, *disabled*), latest handshake, endpoint and traffic. A warning when the UDP port is not allowed from the WAN.
+- **New peer** – two options:
+  - *Generate on the router (QR)* – on Apply the router runs `wg genkey`/`wg pubkey`/`wg genpsk`; the client configuration and its QR code are shown **once** (scan with the WireGuard app or download the `.conf`). The private key is not stored by the router or the app; closing the window loses it (just create a new peer).
+  - *Paste the client's public key* – for a client that makes its own keys (desktop app, another router). The result shows the configuration with a placeholder for the client's private key and the PSK.
+  - IP = first free address in the interface network; tunnel *home networks only* (WireGuard network + router internal networks) or *all traffic* (`0.0.0.0/0, ::/0`); *DNS via the router* adds the router's WireGuard IP as DNS. *Address from outside* (public IP or DDNS name) is saved with the interface (`owa_endpoint`) for the next peers.
+- **Enable / disable / delete:** uci + `uci commit network`, applied at once with `wg set` – no `ifup`, other peers stay connected.
+- **HA sensors** (`ha_sensors: true`): `sensor.openwrt_admin_wg_<iface>_connected`, `binary_sensor.openwrt_admin_wg_<iface>_<peer>`.
+- **Secrets:** the interface private key and PSKs are removed already on the router when reading; they are never shown, logged or stored by the app.
+
 ### Firewall (router)
 
 The **Firewall** tab on the router page reads fw4 (on fw3 – OpenWrt 21.02 and older – it shows a limited read-only overview): `uci show firewall`, the real zone order per interface from `fw4 print` (which zone gets traffic from an interface first) the listening services from `netstat` (or `ss`) and the WAN interface from the default route (`ip route`), so it works whatever the WAN interface is called.
@@ -851,6 +863,18 @@ Doporučené cesty:
 - **Proxy na serveru** – Nginx Proxy Manager, Caddy nebo Traefik s přesměrováním 80/443 z routeru a automatickými certifikáty Let's Encrypt. Router zůstane zavřený.
 - **Bez otevřených portů** – WireGuard na OpenWrt (interní jména jako `jellyfin.docker.lan` pak fungují i zvenku), Tailscale nebo Cloudflare Tunnel.
 - **Obojí najednou** – veřejná jména na proxy na serveru, interní na proxy na routeru a split DNS na záložce **DNS**, aby se veřejné jméno doma překládalo na vnitřní adresu.
+
+### WireGuard (router)
+Záložka *WireGuard* u routeru. Potřebuje existující rozhraní WireGuard (`proto wireguard`, založené v LuCI) a `wireguard-tools` na routeru – aplikace nic neinstaluje.
+
+- **Přehled:** po rozhraních adresa, port, veřejný klíč routeru, počet připojených; u peeru IP, stav (*připojený* = handshake do 3 minut, *nepřipojený*, *vypnutý*), poslední handshake, odkud a přenos. Upozornění, když UDP port není povolený z WAN.
+- **Nový peer** – dvě možnosti:
+  - *Vygenerovat na routeru (QR)* – při Použít router spustí `wg genkey`/`wg pubkey`/`wg genpsk`; konfigurace klienta a její QR kód se ukážou **jednou** (naskenovat aplikací WireGuard nebo stáhnout `.conf`). Soukromý klíč si router ani aplikace neukládají; po zavření okna je pryč (stačí založit nový peer).
+  - *Vložit veřejný klíč klienta* – pro klienta, který si klíče dělá sám (aplikace v PC, jiný router). Výsledek ukáže konfiguraci s místem pro soukromý klíč klienta a PSK.
+  - IP = první volná v síti rozhraní; tunel *jen domácí sítě* (síť WireGuardu + vnitřní sítě routeru) nebo *veškerý provoz* (`0.0.0.0/0, ::/0`); *DNS přes router* přidá WireGuard IP routeru jako DNS. *Adresa zvenku* (veřejná IP nebo jméno DDNS) se uloží k rozhraní (`owa_endpoint`) pro další peery.
+- **Zapnout / vypnout / smazat:** uci + `uci commit network`, hned naživo přes `wg set` – bez `ifup`, ostatní peeři nevypadnou.
+- **Senzory v HA** (`ha_sensors: true`): `sensor.openwrt_admin_wg_<iface>_connected`, `binary_sensor.openwrt_admin_wg_<iface>_<peer>`.
+- **Tajné klíče:** soukromý klíč rozhraní a PSK se odstraní už na routeru při čtení; aplikace je nikdy neukazuje, neloguje ani neukládá.
 
 ### Firewall (router)
 

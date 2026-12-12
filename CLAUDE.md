@@ -177,6 +177,7 @@ openwrt_admin/
     dhcp.py                  # DHCP routeru: uci parser, site a rozsahy, staticke zapujcky, validace, uci prikazy, demo
     dns.py                   # DNS routeru: mistni jmena, CNAME, validace, nslookup (test prekladu), demo
     proxy.py                 # reverse proxy na routeru (nginx, jen vnitrni site): uci owadmin_proxy, conf.d, test, demo
+    wg.py                    # WireGuard na routeru: peery (wg show dump + uci), novy peer (QR / vlozeny klic), zap/vyp/smazat, senzory, demo
     firewall.py              # firewall routeru (fw4): zony, pravidla, presmerovani, kontroly, co je otevrene, demo
     safeapply.py             # pojistka: zaloha + odpocet na zarizeni, zmena na pozadi, potvrzeni novym spojenim
     blocks.py                # blokovani zarizeni: pravidlo owa_blk_<id> + cron na routeru (rozvrh, docasne)
@@ -192,6 +193,13 @@ openwrt_admin/
     templates/, static/
 ```
 
+- **WireGuard (`app/wg.py`):** jen router, záložka `/ap/{router}/wg`. Rozhraní zakládá správce v LuCI, `wireguard-tools`
+  si instaluje sám. **Tajné klíče nikdy z routeru nečíst:** `READ_CMD` přepíše soukromý klíč rozhraní a PSK v `wg show all dump`
+  awkem na `-` a z `uci show network` bere jen whitelist voleb (žádné `private_key`/`preshared_key`). Nový peer: klíče buď
+  generuje router při Použít (`umask 077`, PSK do `wg set` jen přes dočasný soubor), nebo se vloží veřejný klíč klienta
+  (validace `valid_key` – 32 bajtů base64). Vygenerované klíče jdou jedním řádkem `@@OWAWG@@…` ve výstupu, `take_secret` ho
+  vyřízne **před** logováním/auditem; konfigurace + QR (`segno`) se ukážou jednou a nikam se neukládají. Změny = uci + `uci
+  commit network` + živě `wg set` (bez `ifup`, ostatní peeři nespadnou). Adresa zvenku v `network.<iface>.owa_endpoint`.
 - **Reverse proxy (`app/proxy.py`):** jen router, záložka `/ap/{router}/proxy`. nginx si správce instaluje sám
   (`luci-nginx`), aplikace jen zjistí stav (nainstalovaný, běží, uhttpd, `conf.d` v hlavní konfiguraci). Data v **vlastním uci
   balíku** `owadmin_proxy` (pojmenované sekce `owa_px_<hex>`), soubor `/etc/nginx/conf.d/owadmin-proxy.conf` generuje Python

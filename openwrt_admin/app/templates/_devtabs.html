@@ -6,5 +6,6 @@
   {% if ap.kind == "router" %}<a href="{{ dev_url }}/dhcp" class="{{ 'active' if devtab == 'dhcp' }}">DHCP</a>
   <a href="{{ dev_url }}/dns" class="{{ 'active' if devtab == 'dns' }}">DNS</a>
   <a href="{{ dev_url }}/proxy" class="{{ 'active' if devtab == 'proxy' }}">Proxy</a>
+  <a href="{{ dev_url }}/wg" class="{{ 'active' if devtab == 'wg' }}">WireGuard</a>
   <a href="{{ dev_url }}/firewall" class="{{ 'active' if devtab == 'firewall' }}">Firewall</a>{% endif %}
 </nav>

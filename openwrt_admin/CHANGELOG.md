@@ -2,6 +2,21 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.36.0
+- **WireGuard on the router** (new tab *WireGuard* next to *Proxy*): per interface the peers with state (connected = handshake within 3 minutes), latest handshake, from where and traffic; router public key, port and a check that the port is open from the WAN.
+- **New peer** with two options: **generate on the router** – keys are made by `wg genkey` on the router on Apply, the client configuration and a **QR code** are shown **only once** and stored nowhere (download as `.conf`); or **paste the client's public key** – the router never sees the client's private key. Always with a preshared key (PSK). IP assigned automatically, tunnel *home networks only* (WireGuard network + internal networks) or *all traffic*, optional DNS via the router; the address from outside is remembered with the interface.
+- **Enable / disable / delete a peer.** Changes go to uci (`uci commit network`) and are applied live with `wg set` – no interface restart, other peers stay connected.
+- **HA sensors** (with `ha_sensors: true`): `sensor.openwrt_admin_wg_<iface>_connected` and `binary_sensor.openwrt_admin_wg_<iface>_<peer>` (connectivity, attributes endpoint, latest handshake, traffic).
+- Security: the read command removes the interface private key and PSKs already on the router (`wg show all dump` filtered by awk, `uci show` only whitelisted options); generated keys travel in one line of the script output that the app cuts out before logging. New dependency `segno` (QR code, pure Python).
+- Verified: tests (read filter, validation incl. pasted key, scripts in a shell with fake `wg`/`uci`, configuration, sensors, UI in the demo). Not yet tried on a real router.
+---
+- **WireGuard na routeru** (nová záložka *WireGuard* vedle *Proxy*): po rozhraních peeři se stavem (připojený = handshake do 3 minut), posledním handshakem, odkud a přenosem; veřejný klíč routeru, port a kontrola, že je port otevřený z WAN.
+- **Nový peer** se dvěma možnostmi: **vygenerovat na routeru** – klíče vytvoří `wg genkey` na routeru až při Použít, konfigurace klienta a **QR kód** se ukážou **jen jednou** a nikam se neuloží (stažení jako `.conf`); nebo **vložit veřejný klíč klienta** – soukromý klíč klienta router vůbec nevidí. Vždy se sdíleným klíčem (PSK). IP se přidělí sama, tunel *jen domácí sítě* (síť WireGuardu + vnitřní sítě) nebo *veškerý provoz*, volitelně DNS přes router; adresa zvenku se zapamatuje u rozhraní.
+- **Zapnout / vypnout / smazat peer.** Změny jdou do uci (`uci commit network`) a hned naživo přes `wg set` – bez restartu rozhraní, ostatní peeři nevypadnou.
+- **Senzory v HA** (s `ha_sensors: true`): `sensor.openwrt_admin_wg_<iface>_connected` a `binary_sensor.openwrt_admin_wg_<iface>_<peer>` (connectivity, atributy odkud, poslední handshake, přenos).
+- Bezpečnost: čtecí příkaz odstraní soukromý klíč rozhraní a PSK už na routeru (`wg show all dump` přes awk, `uci show` jen povolené volby); vygenerované klíče jdou jedním řádkem výstupu skriptu, který aplikace vyřízne dřív, než se cokoli zaloguje. Nová závislost `segno` (QR kód, čistý Python).
+- Ověřeno: testy (filtr čtení, validace vč. vloženého klíče, skripty v shellu s falešným `wg`/`uci`, konfigurace, senzory, UI v demu). Na skutečném routeru zatím nevyzkoušeno.
+
 ## 0.35.2
 - **Fix – Firewall:** below the rule list an old note from before 0.30 still said that adding and editing rules and blocking devices "come in later versions". Removed (the hint above the list already explains the rule order).
 ---

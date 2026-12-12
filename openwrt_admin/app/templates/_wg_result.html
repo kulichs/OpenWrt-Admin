@@ -1,0 +1,14 @@
+{# novy peer: konfigurace a QR – zobrazi se jen jednou, klic se nikam neuklada #}
+<div class="result ok">
+  <strong>{{ t("wg.created", name=d.name, ip=d.ip) }}</strong>
+  {% if r.output %}<pre class="small">{{ r.output }}</pre>{% endif %}
+  <p class="warn">⚠ {{ t("wg.once") if qr else t("wg.once_key") }}</p>
+  <div class="wg-conf">
+    {% if qr %}<div class="wg-qr">{{ qr | safe }}</div>{% endif %}
+    <div>
+      <pre class="small">{{ conf }}</pre>
+      <p><a class="secondary small" download="{{ fname }}" href="data:text/plain;charset=utf-8,{{ conf | urlencode }}">{{ t("wg.download", f=fname) }}</a></p>
+      <p class="muted small">{{ t("wg.result_hint") }}</p>
+    </div>
+  </div>
+</div>
