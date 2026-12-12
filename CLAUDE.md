@@ -277,5 +277,7 @@ openwrt_admin/
   no-agent-forwarding, no-X11-forwarding, no-pty); dropbear v `command="…"` neodstraňuje `\"` → skript, ne inline. Uvnitř skriptu
   `exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"` – příkazy aplikace musí projít beze změny (víceřádkové, návratový kód).
 - **Testy (`tests/`, pytest):** před každým zápisem `/home/claude/work/.venv/bin/python -m pytest` z kořene repa – vše zelené.
-  Nová funkce = nový test do `tests/` (+ řádek do `tests/README.md`). Nová stránka s formuláři → přidat do
+  Nová funkce = nový test do `tests/` (+ řádek do `tests/README.md`). Testy musí projít i **bez roota** (GitHub Actions
+  běží jako běžný uživatel a runner má nginx, nc…): žádné zápisy do `/var`, `/etc`, žádný bind na port < 1024 –
+  vše do `tmp_path`. Ověřit: `su <uživatel> -c '.venv/bin/python -m pytest'`. Nová stránka s formuláři → přidat do
   `test_injection.PAGES` (fuzz proti injekci), nová stránka → `test_smoke.PAGES`. CI: `.github/workflows/tests.yml`.

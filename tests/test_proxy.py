@@ -217,11 +217,19 @@ def test_script_first_time(box):
 @pytest.mark.skipif(not shutil.which("nginx"), reason="nginx neni nainstalovany")
 def test_conf_real_nginx(tmp_path):
     (tmp_path / "conf.d").mkdir()
-    (tmp_path / "conf.d" / "owadmin-proxy.conf").write_text(
-        proxy.render_conf([site(1, "a.docker.lan", ws=True, nets=["lan", "iot"]), site(2, "b.docker.lan")], NETS))
+    import socket
+    with socket.socket() as so:            # nginx -t zkousi i bind – bez roota ne na 80, proto volny vysoky port
+        so.bind(("127.0.0.1", 0))
+        port = so.getsockname()[1]
+    conf = proxy.render_conf([site(1, "a.docker.lan", ws=True, nets=["lan", "iot"]), site(2, "b.docker.lan")], NETS)
+    assert "    listen 80;" in conf
+    (tmp_path / "conf.d" / "owadmin-proxy.conf").write_text(conf.replace("listen 80;", f"listen 127.0.0.1:{port};"))
+    t = tmp_path   # vse do docasne slozky – CI (GitHub) bezi bez roota a do /var/log/nginx ani /var/lib/nginx nesmi
     (tmp_path / "nginx.conf").write_text(
-        f"pid {tmp_path}/nginx.pid; error_log {tmp_path}/error.log; events {{}}\n"
-        "http { server { listen 80 default_server; return 200; } include conf.d/*.conf; }\n")
+        f"pid {t}/nginx.pid; error_log {t}/error.log; events {{}}\n"
+        f"http {{ access_log off; client_body_temp_path {t}/cb; proxy_temp_path {t}/pt; fastcgi_temp_path {t}/ft;\n"
+        f"  uwsgi_temp_path {t}/ut; scgi_temp_path {t}/st;\n"
+        f"  server {{ listen 127.0.0.1:{port} default_server; return 200; }} include conf.d/*.conf; }}\n")
     r = subprocess.run(["nginx", "-t", "-p", str(tmp_path), "-c", str(tmp_path / "nginx.conf")],
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
