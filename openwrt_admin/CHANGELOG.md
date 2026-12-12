@@ -2,6 +2,11 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.35.2
+- **Fix – Firewall:** below the rule list an old note from before 0.30 still said that adding and editing rules and blocking devices "come in later versions". Removed (the hint above the list already explains the rule order).
+---
+- **Oprava – Firewall:** pod seznamem pravidel zůstala stará poznámka z doby před 0.30, že přidávání a úpravy pravidel a blokování zařízení „přijdou v dalších verzích“. Odstraněna (pořadí pravidel vysvětluje už nápověda nad ní).
+
 ## 0.35.1
 - **Docs:** reverse proxy – new section *Access from the internet*: why the router proxy stays internal (LuCI on the WAN, certificates, authentication, every mistake exposes the router) and the recommended ways (proxy on a server with a port forward and Let's Encrypt, WireGuard / Tailscale / Cloudflare Tunnel, split DNS for both). README: list of non-goals (no proxy to the internet, nothing installed on devices, switches read-only, no firmware upgrades). No code change.
 ---

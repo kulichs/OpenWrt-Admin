@@ -793,7 +793,6 @@
   "fw.match": "Podmínka",
   "fw.action": "Akce",
   "fw.block": "blokace",
-  "fw.rules_hint": "Pořadí odpovídá konfiguraci – první shodné pravidlo vyhrává. Přidávání a úpravy pravidel a blokování zařízení přijdou v dalších verzích.",
   "fw.custom": "Vlastní pravidla mimo uci",
   "fw.ignored": "ignorováno (fw4)",
   "fw.custom_hint": "Soubory v /etc/nftables.d/ se načítají do tabulky fw4; aplikace je jen ukazuje a nemění.",

@@ -785,7 +785,6 @@
   "fw.match": "Match",
   "fw.action": "Action",
   "fw.block": "block",
-  "fw.rules_hint": "Order follows the configuration – the first matching rule wins. Adding and editing rules and blocking devices come in later versions.",
   "fw.custom": "Custom rules outside uci",
   "fw.ignored": "ignored (fw4)",
   "fw.custom_hint": "Files in /etc/nftables.d/ are loaded into the fw4 table; the app only shows them and does not change them.",
