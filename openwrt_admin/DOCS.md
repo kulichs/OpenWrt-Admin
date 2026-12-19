@@ -486,7 +486,7 @@ IPs come from the DHCP lease, the reservation, or the ARP tables of the router a
 ### Tabs by what the router has
 The **Proxy** and **WireGuard** tabs are shown only when the router has them (nginx or the app's proxy configuration; WireGuard support, the `wg` tool or a WireGuard interface). The check is a few quick commands with every router read; the last known state is kept while the router is offline, and until the first read all tabs are shown. A direct link to a hidden tab still works (it shows what to install).
 
-**+ More** (full access only, shown when something is missing): features the app can use with what they do and the install commands – WireGuard (`luci-proto-wireguard`), reverse proxy (`luci-nginx`), adblock (`luci-app-adblock`), banIP (`luci-app-banip`). The app installs nothing; after installing press **Check again** and the tab appears. Option `all_tabs: true` shows all tabs always.
+**+ More** (full access only, shown when something is missing): features the app can use with what they do and the install commands – WireGuard (`luci-proto-wireguard`), reverse proxy (`luci-nginx`), adblock (`luci-app-adblock`), banIP (`luci-app-banip`). The commands are for newer OpenWrt with `apk` (25.12 and later). The app installs nothing; after installing press **Check again** and the tab appears. Option `all_tabs: true` shows all tabs always.
 
 ### Router
 
@@ -1079,7 +1079,7 @@ IP se bere z DHCP, z rezervace, nebo z ARP tabulek routeru a AP (označeno *pevn
 ### Záložky podle toho, co router má
 Záložky **Proxy** a **WireGuard** se ukážou, jen když je router má (nginx nebo konfigurace proxy aplikace; podpora WireGuardu, nástroj `wg` nebo rozhraní WireGuardu). Zjišťuje se to pár rychlými příkazy při každém čtení routeru; když je router offline, platí poslední známý stav, a do prvního čtení jsou vidět všechny záložky. Přímý odkaz na skrytou záložku funguje dál (ukáže, co doinstalovat).
 
-**+ Další** (jen plný přístup, jen když něco chybí): funkce, které aplikace umí využít, s popisem a příkazy k instalaci – WireGuard (`luci-proto-wireguard`), reverse proxy (`luci-nginx`), adblock (`luci-app-adblock`), banIP (`luci-app-banip`). Aplikace nic neinstaluje; po instalaci **Zkontrolovat znovu** a záložka se objeví. Volba `all_tabs: true` ukazuje všechny záložky vždy.
+**+ Další** (jen plný přístup, jen když něco chybí): funkce, které aplikace umí využít, s popisem a příkazy k instalaci – WireGuard (`luci-proto-wireguard`), reverse proxy (`luci-nginx`), adblock (`luci-app-adblock`), banIP (`luci-app-banip`). Příkazy jsou pro novější OpenWrt s `apk` (25.12 a novější). Aplikace nic neinstaluje; po instalaci **Zkontrolovat znovu** a záložka se objeví. Volba `all_tabs: true` ukazuje všechny záložky vždy.
 
 ### Router
 

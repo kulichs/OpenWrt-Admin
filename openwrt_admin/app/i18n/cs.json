@@ -1365,7 +1365,7 @@
   "wg.w_peers_out": "Peeři mimo novou síť {net}: {peers} – po změně je smaž a založ znovu (nebo uprav v LuCI).",
   "wg.w_reconnect": "{iface} se restartuje (ifup) – připojení klienti na chvíli vypadnou.",
   "dev.tab_more": "Další",
-  "more.intro": "Funkce, které aplikace umí, ale na routeru chybí potřebné balíčky. Aplikace na zařízeních nic neinstaluje – příkazy spusť v SSH na routeru, pak dej Zkontrolovat znovu a záložka se objeví.",
+  "more.intro": "Funkce, které aplikace umí, ale na routeru chybí potřebné balíčky. Aplikace na zařízeních nic neinstaluje – příkazy spusť v SSH na routeru, pak dej Zkontrolovat znovu a záložka se objeví. Příkazy jsou pro novější OpenWrt s apk (25.12 a novější).",
   "more.recheck": "Zkontrolovat znovu",
   "more.recheck_hint": "po instalaci – jinak se to zjistí samo při dalším čtení routeru",
   "more.recheck_ok": "Zkontrolováno.",

@@ -1357,7 +1357,7 @@
   "wg.w_peers_out": "Peers outside the new network {net}: {peers} – delete and re-create them after the change (or edit them in LuCI).",
   "wg.w_reconnect": "{iface} restarts (ifup) – connected clients drop for a moment.",
   "dev.tab_more": "More",
-  "more.intro": "Features the app can use but the router is missing the packages for. The app installs nothing on devices – run the commands over SSH on the router, then press Check again and the tab appears.",
+  "more.intro": "Features the app can use but the router is missing the packages for. The app installs nothing on devices – run the commands over SSH on the router, then press Check again and the tab appears. The commands are for newer OpenWrt with apk (25.12 and later).",
   "more.recheck": "Check again",
   "more.recheck_hint": "after installing – otherwise it is found on the next router read",
   "more.recheck_ok": "Checked.",
