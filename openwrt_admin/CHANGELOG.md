@@ -2,6 +2,13 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.39.1
+- **adblock – why it is not blocking:** the Services tab shows the recent adblock messages from `logread` (errors highlighted, expanded when something is wrong) and the last error. It recognises a known cause: `/usr/bin/sort` is BusyBox instead of GNU sort (`coreutils-sort`), usually after a busybox upgrade. adblock 4.5 then fails to prepare every list (`preparation of '…' failed, rc: 2`) and the blocklist stays empty even though downloads work. The panel shows the fix command for the router. Read only, nothing is changed on the device.
+- Verified: tests (log parsing, the cause with and without GNU sort, the log filter run in a shell, the demo and the page). The cause was traced from logs of a real router. The new display was checked in tests and the demo only, not yet on a real router.
+---
+- **adblock – proč neblokuje:** záložka Služby ukáže poslední zprávy adblocku z `logread` (chyby zvýrazněné, při problému rozbalené) a poslední chybu. Pozná známou příčinu: `/usr/bin/sort` je BusyBox místo GNU sort (`coreutils-sort`), obvykle po aktualizaci busyboxu. adblock 4.5 pak nezpracuje žádný seznam (`preparation of '…' failed, rc: 2`) a blokovací seznam zůstane prázdný, i když stahování funguje. Panel ukáže příkaz k opravě na routeru. Jen čtení, na zařízení se nic nemění.
+- Ověřeno: testy (parsování logu, příčina s GNU sortem i bez něj, filtr logu spuštěný v shellu, demo a stránka). Příčina dohledána z logů skutečného routeru. Nové zobrazení ověřené jen testy a v demu, na skutečném routeru zatím ne.
+
 ## 0.39.0
 - **History of unknown devices:** the History page has **All / Wi-Fi / Wired / Unknown**. Unknown = no name from the administrator (not in `names`, not in the Home Assistant device registry, no DHCP reservation on the router). For each: first seen, connected now / last seen, where it connected (AP + SSID, or AP / switch + port) and the network.
 - **Wired devices in the history:** AP / switch + port from the MAC tables (as on the map), a device only in the router's ARP table = router, port unknown. A cable session ends after 10 minutes without being seen (a switch forgets quiet MACs). New event **moved** (other port / AP, Wi-Fi ↔ cable); cable is not counted as roaming.

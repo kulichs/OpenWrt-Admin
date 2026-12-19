@@ -21,10 +21,16 @@
   <h2>adblock
     <span class="tag svc-{{ a.state }}">{{ t("adb.state_" ~ a.state) }}</span>
     {% if a.version %}<span class="muted small">{{ a.version }}</span>{% endif %}</h2>
-  {% if a.state == "empty" %}<p class="warnlist">⚠ {{ t("adb.warn_empty") }}</p>{% endif %}
+  {% if a.state == "empty" and not a.reason %}<p class="warnlist">⚠ {{ t("adb.warn_empty") }}</p>{% endif %}
+  {% if a.reason == "sort" %}<p class="warnlist err">⚠ {{ t("adb.reason_sort") }}<br>
+    {{ t("adb.fix_on_router") }} <code class="mono">{{ "ln -sf " ~ a.sort_alt ~ " /usr/bin/sort" if a.sort_alt else "apk add coreutils-sort" }}</code> {{ t("adb.fix_then_reload") }}</p>
+  {% elif a.reason == "log" %}{% set bad = a.log | selectattr("bad") | list %}<p class="warnlist err">⚠ {{ t("adb.reason_log") }} <span class="mono">{{ bad[-1].msg }}</span></p>{% endif %}
   {% if a.state == "paused" and a.resume_in and a.resume_in > 0 %}<p class="warnlist">⏸ {{ t("adb.paused_until", m=((a.resume_in + 59) // 60)) }}</p>
   {% elif a.state == "paused" and not a.resume_at %}<p class="warnlist">⏸ {{ t("adb.paused_forever") }}</p>{% endif %}
   {% if a.state == "paused" and a.resume_at and a.resume_in is not none and a.resume_in < -120 %}<p class="warnlist err">⚠ {{ t("adb.resume_missed") }}</p>{% endif %}
+  {% if a.log %}<details class="small"{% if a.reason %} open{% endif %}><summary>{{ t("adb.log_title") }}</summary>
+    <table class="list compact">{% for x in a.log %}<tr><td class="muted small nowrap">{{ x.time }}</td><td class="mono small{{ ' err' if x.bad }}">{{ x.msg }}</td></tr>{% endfor %}</table>
+  </details>{% endif %}
   <div class="stats-tiles small-tiles">
     <div class="stat"><span class="num">{{ "{:,}".format(a.blocked or 0).replace(",", " ") }}</span><span class="lbl">{{ t("adb.blocked") }}</span></div>
     <div class="stat"><span class="num">{{ a.feeds or "–" }}</span><span class="lbl">{{ t("adb.feeds") }}</span></div>

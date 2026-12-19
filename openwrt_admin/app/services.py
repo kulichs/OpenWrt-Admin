@@ -42,6 +42,9 @@ if [ -x /etc/init.d/adblock ]; then
  [ -f %(mark)s ] && echo "resume_at $(cat %(mark)s)"
  echo "now $(date +%%s)"
  pidof crond >/dev/null 2>&1 && echo "crond 1" || echo "crond 0"
+ sort --version 2>/dev/null | grep -q GNU && echo "sort gnu" || echo "sort busybox"
+ [ -x /usr/libexec/sort-coreutils ] && echo "sortalt /usr/libexec/sort-coreutils"
+ echo @@adb_log; logread 2>/dev/null | grep -E 'adblock(-[0-9][^[ ]*)?\[[0-9]+\]: ' | tail -8
  echo @@adb_cron; grep 'adblock' /etc/crontabs/root 2>/dev/null
  echo @@adb_allow; grep -v '^[[:space:]]*#' %(aa)s 2>/dev/null | head -500
  echo @@adb_block; grep -v '^[[:space:]]*#' %(ab)s 2>/dev/null | head -500
@@ -154,6 +157,32 @@ def _int(v, default=None):
         return default
 
 
+ADB_FAIL_RE = re.compile(r"failed|error|no merge input|not found|overall 0 blocked", re.I)
+
+
+def parse_adb_log(text: str) -> list[dict]:
+    """Radky logread s adblockem -> [{time, msg, bad}]. 'bad' = chyba / prazdny vysledek (zvyrazni se)."""
+    out = []
+    for line in (text or "").splitlines():
+        m = re.match(r"^\w{3} (\w{3}\s+\d+ [0-9:]{8}) \d{4} \S+ adblock(?:-[^\[\s]*)?\[\d+\]: (.*)$", line.strip())
+        if m:
+            msg = m.group(2).strip()
+            out.append({"time": re.sub(r"\s+", " ", m.group(1)), "msg": msg, "bad": bool(ADB_FAIL_RE.search(msg))})
+    return out
+
+
+def adb_reason(state: str, sort_kind: str, log: list[dict], sort_alt: str = "") -> str:
+    """Proc adblock neblokuje (jen pri prazdnem seznamu nebo selhani zpracovani v logu):
+    'sort' = /usr/bin/sort je BusyBox – adblock 4.5 vola sort s GNU volbami (coreutils-sort), BusyBox je odmitne
+    (typicky po aktualizaci busyboxu prepise odkaz); 'log' = chyba v logu; '' = nevime."""
+    prep_failed = any(x["bad"] and "preparation" in x["msg"] for x in log)
+    if state not in ("empty",) and not prep_failed:
+        return ""
+    if sort_kind == "busybox" and (prep_failed or sort_alt):   # stary adblock bez GNU sortu nehlasit
+        return "sort"
+    return "log" if any(x["bad"] for x in log) else ""
+
+
 def parse_adblock(sec: dict[str, str]) -> dict | None:
     if "adblock" not in sec:
         return None
@@ -177,6 +206,7 @@ def parse_adblock(sec: dict[str, str]) -> dict | None:
         state = "paused" if has_mark else "empty"   # empty = pozastaveno odjinud, nebo se nestahly seznamy
     else:
         state = "ok"
+    log = parse_adb_log(sec.get("adb_log", ""))
     last = st.get("last_run", "")
     m = re.search(r"date\s*/\s*time:\s*([0-9-]+ [0-9:]+)", last)
     return {"state": state, "status": st.get("adblock_status", ""), "version": st.get("backend_ver", ""),
@@ -187,6 +217,7 @@ def parse_adblock(sec: dict[str, str]) -> dict | None:
             "searchcmd": meta.get("searchcmd") or "search",
             "allow": parse_list(sec.get("adb_allow", "")), "block": parse_list(sec.get("adb_block", "")),
             "cron": parse_cron(sec.get("adb_cron", "")), "crond": meta.get("crond", "1") == "1",
+            "log": log, "reason": adb_reason(state, meta.get("sort", ""), log, meta.get("sortalt", "")), "sort_alt": meta.get("sortalt", ""),
             "raw": st}
 
 
@@ -381,7 +412,8 @@ def demo_text(name: str, router: bool, state: dict | None = None) -> str:
     paused = state.get("adb_paused_until", 0) > now or state.get("adb_paused_until") == -1
     allow = state.get("adb_allow", ["ads.example-shop.cz", "tracking.bank.example"])
     block = state.get("adb_block", ["telemetry.tv-vendor.example"])
-    lines = 0 if paused else 98213
+    broken = bool(state.get("adb_sort_broken"))     # demo/test: /usr/bin/sort = BusyBox po aktualizaci
+    lines = 0 if paused or broken else 98213
     adb = f"""::: adblock runtime information
   + adblock_status  : enabled
   + frontend_ver    : 4.5.9-r2
@@ -395,10 +427,19 @@ def demo_text(name: str, router: bool, state: dict | None = None) -> str:
         meta.append(f"resume_at {int(state['adb_paused_until'])}")
     elif state.get("adb_paused_until") == -1:
         meta.append("resume_at 0")
+    meta += ["sort busybox" if broken else "sort gnu", "sortalt /usr/libexec/sort-coreutils"]
+    lt = lambda d: time.strftime("%a %b %e %H:%M:%S %Y", time.localtime(now - 7200 + d))  # noqa: E731
+    tag = "user.info adblock-4.5.9-r5[2460]:"
+    log = [f"{lt(0)} {tag} adblock instance started ::: action: start, priority: 0, pid: 2460",
+           f"{lt(1)} {tag} adblock default feed file loaded successfully"]
+    if broken:
+        log += [f"{lt(2)} {tag} preparation of '{f}' failed, rc: 2" for f in ("adguard", "disconnect", "yoyo")]
+        log += [f"{lt(3)} {tag} no merge input, only header written to /tmp/dnsmasq.d/adb_list.overall"]
+    log += [f"{lt(18)} {tag} blocklist with overall {lines} blocked domains loaded successfully (Demo Router, OpenWrt 25.12)"]
     ban_allow = state.get("ban_allow", ["203.0.113.10"])
     ban_block = state.get("ban_block", ["198.51.100.0/24"])
     return ("@@services\n" + json.dumps(svc) + _demo_rc(en) + "\n@@adblock\n" + adb +
-            "\n@@adb_meta\n" + "\n".join(meta) + "\n@@adb_cron\n" + (state.get("adb_cron") or "") + "\n@@adb_allow\n" + "\n".join(allow) + "\n@@adb_block\n" + "\n".join(block) +
+            "\n@@adb_meta\n" + "\n".join(meta) + "\n@@adb_cron\n" + (state.get("adb_cron") or "") + "\n@@adb_allow\n" + "\n".join(allow) + "\n@@adb_block\n" + "\n".join(block) + "\n@@adb_log\n" + "\n".join(log) +
             "\n@@banip\n::: no banIP runtime information available\n@@ban_meta\nenabled 0\n@@ban_allow\n" +
             "\n".join(ban_allow) + "\n@@ban_block\n" + "\n".join(ban_block) + "\n@@end\n")
 
