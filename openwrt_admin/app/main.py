@@ -27,7 +27,7 @@ from jinja2 import pass_context
 from . import actions, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, proxy as pxmod, rules as rulemod, wg as wgmod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
 from .collector import APConfig, APState, band_of, collect_ap, collect_router, norm_band, parse_host_port
 from . import collector
-from .demo import demo_router, demo_scan, demo_states, demo_switch
+from .demo import demo_router, demo_scan, demo_states, demo_switch, demo_visitors
 from .snmp import SnmpError
 
 DATA = Path(os.environ.get("OWADMIN_DATA", "/data"))
@@ -130,6 +130,7 @@ class Store:
             log.warning("Historie klientu nejde otevrit (%s) - vypnuta", e)
             self.history = histmod.History(None, 0)
         self.history_demo_filled = False
+        self.hist_wifi_seen: dict[str, float] = {}     # MAC -> kdy naposledy na Wi-Fi (viz hist_obs)
         self.wired_state: dict | None = None
         # jmena a IP zarizeni: {mac: {ip, hostname, src, lease}} – viz build_info()
         self.info: dict[str, dict] = {}
@@ -252,6 +253,11 @@ class Store:
                 # ukazka jmen z HA: Wi-Fi klienti bez jmena (ESPHome s pevnou IP)
                 nameless = [c["mac"] for a in self.aps for c in a.clients if c["mac"] not in self.leases]
                 self.ha_names = {m: f"esp-{n}" for m, n in zip(nameless, ["teplomer-obyvak", "rele-garaz", "plyn"])}
+                # jmena z HA i pro par zarizeni s DHCP (zbytek = „nezname“ v historii)
+                byname = {l["hostname"]: m for m, l in self.leases.items() if l.get("hostname")}
+                self.ha_names.update({byname[h]: n for h, n in [("phone-anna", "Telefon Anna"), ("laptop", "Notebook"),
+                                                                 ("nas", "NAS"), ("homeassistant", "Home Assistant"),
+                                                                 ("printer", "Tiskárna")] if h in byname})
                 self.ha_status = "ok"
                 if self.router:
                     self.router.arp.update({f"192.168.1.{60 + i}": m for i, m in enumerate(nameless)})
@@ -272,7 +278,9 @@ class Store:
                 if not self.history_demo_filled:      # demo: 24 h vymyslene historie klientu (cteni se nezapisuje)
                     self.history_demo_filled = True
                     histmod.demo_fill(self.history, time.time(), [a.name for a in self.aps if a.online],
-                                      [c for a in self.aps for c in a.clients])
+                                      self.hist_obs()[0], demo_visitors([a.name for a in self.aps if a.online],
+                                                                         [s.name for s in self.switches],
+                                                                         self.router.name if self.router else ""))
                 for ap in self.aps:  # demo: hodina historie vytizeni kanalu
                     for r in ap.radios:
                         sv = r.get("survey")
@@ -289,6 +297,9 @@ class Store:
                 self.ban_meta.setdefault("02:00:00:00:40:01", {"until": time.time() + 2400, "ssid": "HomeWiFi"})
                 # ukazka: nove zarizeni (stitek „nove“) a aktualizace
                 self.known.data = {"02:00:00:00:30:01": {"first": time.time() - 2 * 3600, "last": time.time()}}
+                for v in demo_visitors([], [], ""):  # nezname navstevy z historie = nove (upozorneni)
+                    self.known.data.setdefault(v["mac"], {"first": time.time() - v["ago"][0] * 3600,
+                                                          "last": time.time() - v["ago"][1] * 3600})
                 self.versions = {"stable_version": "25.12.3", "oldstable_version": "24.10.6"}
                 self.updates = {a.name: {"ts": time.time() - 3 * 3600, "error": "", "pkgs": pk} for a, pk in zip(
                     [*([self.router] if self.router else []), *self.aps],
@@ -324,9 +335,8 @@ class Store:
             self.stats.update_radios(time.time(), self.aps)
             if self.history.enabled:
                 try:
-                    await asyncio.to_thread(self.history.observe, time.time(),
-                                            [c for a in self.aps if a.online for c in a.clients],
-                                            {a.name for a in self.aps if a.online})
+                    obs, online = self.hist_obs()
+                    await asyncio.to_thread(self.history.observe, time.time(), obs, online)
                 except Exception as e:  # noqa: BLE001 - historie nesmi shodit cteni
                     log.warning("Historie klientu: %s", e)
             self._save_seen()
@@ -1182,6 +1192,55 @@ class Store:
             out.insert(0, {"name": self.router.name, "online": self.router.online})
         return out
 
+    # ------------------------------------------------------------ historie (Wi-Fi i kabel)
+    NAMED_SRC = ("manual", "ha", "static")   # jmeno dal spravce (names, registr HA, rezervace) = zname zarizeni
+
+    def is_unknown(self, mac: str) -> bool:
+        """Nezname zarizeni = bez jmena od spravce (jen DHCP hostname nebo nic)."""
+        return (self.info.get(mac) or {}).get("src", "") not in self.NAMED_SRC
+
+    WIFI_MEMORY = 86400   # s – MAC videna na Wi-Fi se tak dlouho nebere jako kabel u routeru (AP muze byt offline)
+
+    def hist_obs(self) -> tuple[list[dict], set[str]]:
+        """Jedno cteni pro historii: Wi-Fi klienti, kabelova zarizeni na portech AP / switchu (wired.locate) a zarizeni
+        jen v ARP routeru (port neznamy). Kazde se siti = rozhrani routeru podle IP. -> (zaznamy, jmena online zarizeni)."""
+        resolve = topology.net_resolver(self.router)
+        now = time.time()
+        w = self.wired_state or {"by_ap": {}, "ap_macs": set()}
+        router_on = bool(self.router and self.router.online)
+        router_arp = set(self.router.arp.values()) if router_on else set()
+        wifi_seen = self.hist_wifi_seen
+        out: list[dict] = []
+        seen: set[str] = set()
+
+        def add(mac: str, c: dict):
+            ip = (self.info.get(mac) or {}).get("ip", "")
+            n = resolve(ip) if ip else None
+            out.append({**c, "ip": ip, "net": (n or {}).get("iface", ""), "vlan": (n or {}).get("vlan")})
+            seen.add(mac)
+        for a in self.aps:
+            if a.online:
+                for c in a.clients:
+                    wifi_seen[c["mac"]] = now
+                    add(c["mac"], {**c, "kind": "wifi", "ssid_net": c.get("network", "")})
+        for m, ts in list(wifi_seen.items()):
+            if now - ts > self.WIFI_MEMORY:
+                del wifi_seen[m]
+        for owner, devs in w["by_ap"].items():
+            for d in devs:
+                # zapamatovane misto (switch MAC zapomnel) jen kdyz ho router porad zna
+                if d["mac"] in seen or (d.get("stale") and d["mac"] not in router_arp):
+                    continue
+                add(d["mac"], {"mac": d["mac"], "ap": owner, "ifname": str(d["port"]), "kind": "wired"})
+        infra = set(w.get("ap_macs") or ()) | {x.mac for x in [*self.aps, *self.switches] if x.mac}
+        if router_on:
+            for mac in router_arp:
+                if mac in seen or mac in infra or mac in wifi_seen:
+                    continue
+                add(mac, {"mac": mac, "ap": self.router.name, "ifname": "", "kind": "wired"})
+        online = {x.name for x in [*self.aps, *self.switches] if x.online} | ({self.router.name} if router_on else set())
+        return out, online
+
     def _load_seen(self) -> dict:
         if self.opts.get("demo"):
             return {}
@@ -1688,27 +1747,50 @@ HIST_PERIODS = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 HIST_COLORS = ["#2a7de1", "#e8833a", "#2fa36b", "#b05cc8", "#d64545", "#1fa5a5", "#8a8f2a", "#6b6f80"]
 
 
+HIST_SHOW = ("", "wifi", "wired", "unknown")
+
+
+def hist_net(x: dict) -> dict:
+    """Sit useku: {iface, vlan, ssid_net} – rozhrani routeru podle IP; bez IP aspon sit SSID na AP."""
+    return {"iface": x.get("net") or "", "vlan": x.get("vlan"), "ssid_net": x.get("ssid_net") or ""}
+
+
+def hist_place(x: dict) -> tuple:
+    """Kde se zarizeni pripojilo (pro seznam mist): Wi-Fi = (AP, SSID), kabel = (zarizeni, port)."""
+    return ("wired", x["ap"], x.get("port") or "") if x.get("kind") == "wired" else ("wifi", x["ap"], x.get("ssid") or "")
+
+
 @app.get("/history", response_class=HTMLResponse)
-async def history_page(request: Request, period: str = "24h", mac: str = "", q: str = "", ap: str = "", roam: str = ""):
+async def history_page(request: Request, period: str = "24h", mac: str = "", q: str = "", ap: str = "", roam: str = "",
+                       show: str = ""):
     h = store.history
     now = time.time()
     period = period if period in HIST_PERIODS else "24h"
+    show = show if show in HIST_SHOW else ""
     since = now - HIST_PERIODS[period]
     segs = await asyncio.to_thread(h.segments, since, now, mac or None) if h.enabled else {}
-    aps = [a.name for a in store.aps if a.kind == "ap"]
+    first = await asyncio.to_thread(h.first_seen, list(segs)) if h.enabled and show == "unknown" else {}
+    aps = [a.name for a in [*([store.router] if store.router else []), *store.switches, *store.aps]]
     for m in segs.values():
         for x in m:
             if x["ap"] not in aps:
                 aps.append(x["ap"])
-    colors = {a: HIST_COLORS[i % len(HIST_COLORS)] for i, a in enumerate(aps)}
+    used = {x["ap"] for m in segs.values() for x in m}
+    shown = [a for a in aps if a in used or any(x.name == a for x in store.aps)]   # AP vzdy, switch/router jen s daty
+    colors = {a: HIST_COLORS[i % len(HIST_COLORS)] for i, a in enumerate(shown)}
     span = now - since
     rows = []
     for m, ss in segs.items():
         e = store.info.get(m) or store.leases.get(m, {})
         name = e.get("hostname", "")
-        if q and q.lower() not in (m + " " + name + " " + e.get("ip", "")).lower():
+        ip = e.get("ip", "") or next((x["ip"] for x in reversed(ss) if x.get("ip")), "")
+        if q and q.lower() not in (m + " " + name + " " + ip + " " + " ".join(x.get("net", "") for x in ss)).lower():
             continue
         if ap and not any(x["ap"] == ap for x in ss):
+            continue
+        if show in ("wifi", "wired") and not any(x.get("kind", "wifi") == show for x in ss):
+            continue
+        if show == "unknown" and not store.is_unknown(m):
             continue
         sm = histmod.summary(ss, since, now)
         if roam and not sm["roams"]:
@@ -1720,8 +1802,21 @@ async def history_page(request: Request, period: str = "24h", mac: str = "", q: 
                 continue
             bars.append({**x, "x": (a - since) / span * 1000, "w": max((b - a) / span * 1000, 0.8),
                          "color": colors.get(x["ap"], "#888"), "dur": b - a})
-        rows.append({"mac": m, "name": name, "ip": e.get("ip", ""), "sum": sm, "bars": bars})
-    rows.sort(key=lambda r: (-r["sum"]["roams"], (r["name"] or "~" + r["mac"]).lower()))
+        nets, places = [], []
+        for x in reversed(ss):              # od nejnovejsiho
+            n, p = hist_net(x), hist_place(x)
+            if (n["iface"] or n["ssid_net"]) and n not in nets:
+                nets.append(n)
+            if p not in places:
+                places.append(p)
+        fs = [t for t in (store.known.first_seen(m), first.get(m)) if t]
+        rows.append({"mac": m, "name": name, "ip": ip, "sum": sm, "bars": bars, "nets": nets, "places": places,
+                     "first": min(fs) if fs else None, "new": store.known.first_seen(m), "last": ss[-1]["end"], "open": ss[-1]["open"],
+                     "wired": all(x.get("kind") == "wired" for x in ss), "src": e.get("src", "")})
+    if show == "unknown":
+        rows.sort(key=lambda r: (not r["open"], -r["last"]))
+    else:
+        rows.sort(key=lambda r: (-r["sum"]["roams"], (r["name"] or "~" + r["mac"]).lower()))
     ticks = []
     step = 3 * 3600 if period == "24h" else 86400 if period == "7d" else 5 * 86400
     t0 = (int(since) // step + 1) * step
@@ -1729,7 +1824,8 @@ async def history_page(request: Request, period: str = "24h", mac: str = "", q: 
         ticks.append({"x": (tt - since) / span * 1000, "t": tt})
     evs = histmod.events(segs.get(mac.lower(), [])) if mac else []
     return render(request, "history.html", page="history", rows=rows, period=period, periods=list(HIST_PERIODS),
-                  mac=mac.lower(), q=q, ap=ap, roam=roam, colors=colors, ticks=ticks, events=evs[:100], events_more=max(0, len(evs) - 100),
+                  mac=mac.lower(), q=q, ap=ap, roam=roam, show=show, shows=list(HIST_SHOW), colors=colors, ticks=ticks,
+                  events=evs[:100], events_more=max(0, len(evs) - 100),
                   enabled=h.enabled, days=h.days, oldest=h.oldest(), since=since, step=step)
 
 

@@ -182,6 +182,26 @@ def demo_switch(name: str, host: str, aps: list[APState], router_mac: str) -> AP
     return sw
 
 
+def demo_visitors(aps: list[str], switches: list[str], router: str) -> list[dict]:
+    """Demo historie: nezname navstevy (bez jmena) – kde a kdy se pripojily a do jake site.
+    ago = (zacatek, konec) v hodinach zpet; konec 0 = porad pripojeno."""
+    a1 = aps[0] if aps else "AP"
+    a2 = aps[1] if len(aps) > 1 else a1
+    sw = switches[0] if switches else a2
+    return [
+        {"mac": "02:00:00:00:50:01", "kind": "wifi", "ap": a1, "ifname": "phy0-ap1", "ssid": "HomeWiFi-Guest",
+         "band": "2,4 GHz", "ssid_net": "guest", "net": "guest", "vlan": 30, "ip": "192.168.30.144", "ago": (6.5, 5.2)},
+        {"mac": "02:00:00:00:50:01", "kind": "wifi", "ap": a2, "ifname": "phy0-ap2", "ssid": "HomeWiFi-Guest",
+         "band": "2,4 GHz", "ssid_net": "guest", "net": "guest", "vlan": 30, "ip": "192.168.30.144", "ago": (5.2, 4.6)},
+        {"mac": "02:00:00:00:50:02", "kind": "wired", "ap": sw, "ifname": "7", "net": "lan", "vlan": None,
+         "ip": "192.168.1.177", "ago": (2.4, 1.1)},
+        {"mac": "02:00:00:00:50:03", "kind": "wifi", "ap": a2, "ifname": "phy0-ap1", "ssid": "HomeWiFi-IoT",
+         "band": "2,4 GHz", "ssid_net": "iot", "net": "iot", "vlan": 10, "ip": "192.168.10.61", "ago": (0.7, 0)},
+        {"mac": "02:00:00:00:50:04", "kind": "wired", "ap": router or sw, "ifname": "", "net": "dmz", "vlan": 100,
+         "ip": "192.168.100.23", "ago": (19, 17.5)},
+    ]
+
+
 DEMO_NEIGHBORS = [  # (essid, kanal, sirka, posun, signal)
     ("Neighbor-5G", 36, 40, "above", -52), ("FamilyNet", 40, 80, "below", -81), ("Office-Guest", 60, 40, "below", -83),
     ("", 112, 40, "above", -74), ("Neighbor", 11, 40, "below", -58), ("PrinterDirect", 6, 20, "", -66),

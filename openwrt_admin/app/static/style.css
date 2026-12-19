@@ -293,10 +293,12 @@ table.hist .hist-ticks line, table.hist .hist-bar line.grid { stroke: var(--line
 table.hist td.hist-bar { padding-top: .2rem; padding-bottom: .2rem; }
 table.hist td.hist-bar svg { width: 100%; height: 18px; display: block; background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 3px; }
 table.hist rect.open { opacity: .85; }
+table.hist rect.wired { stroke: var(--fg); stroke-opacity: .35; stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .tag.tag-pp { border-color: var(--bad); color: var(--bad); }
 .tag.ev-roam { border-color: var(--accent); color: var(--accent); }
 .tag.ev-band { border-color: var(--ok); color: var(--ok); }
+.tag.ev-move { border-color: var(--bad); color: var(--bad); }
 .tag.ev-connect { border-color: var(--good); color: var(--good); }
 .tag.ev-disconnect { color: var(--muted); }
 .histlink { margin-left: .3rem; }

@@ -69,7 +69,7 @@
   <tr class="{{ '' if l.online else 'row-off' }}">
     <td>{{ l.hostname or "–" }}{% if l.src in ('ha', 'manual', 'static') %} <span class="tag src-{{ l.src }}" title="{{ t('src.' ~ l.src ~ '_title') }}">{{ t('src.' ~ l.src) }}</span>{% endif %}{% if l.first_seen is recent %} <span class="tag tag-new" title="{{ t('new.title', ago=(l.first_seen | ago)) }}">{{ t("new.tag") }}</span>{% endif %}</td>
     <td class="mono">{{ l.ip or "–" }}{% if l.static %} <span class="muted small">{{ t("router.static_ip") }}</span>{% endif %}</td>
-    <td class="mono">{{ l.mac }}</td>
+    <td class="mono">{{ l.mac }}{% if store.history.enabled %} <a class="small histlink" href="{{ base }}/history?mac={{ l.mac | urlencode }}" title="{{ t('hist.link_title') }}">{{ t("hist.link") }}</a>{% endif %}</td>
     <td>{% if l.known_net %}{{ t("map.lan") if l.vlan is none else "VLAN " ~ l.vlan }} <span class="muted small">{{ l.iface }}</span>{% else %}–{% endif %}</td>
     <td>{% if l.ap %}Wi-Fi · <a href="{{ base }}/ap/{{ l.ap | urlencode }}">{{ l.ap }}</a> · {{ l.ssid }} <span class="muted small">{{ l.band | band }}</span>{% elif l.cable_ap %}{{ t("router.cable_at") }} · <a href="{{ base }}/ap/{{ l.cable_ap | urlencode }}">{{ l.cable_ap }}</a> · port {{ l.cable_port }}{% if l.cable_stale %} <span class="muted small">({{ t("map.last_seen", ago=(l.cable_stale | ago)) }})</span>{% endif %}{% elif l.is_ap %}<span class="muted">{{ t("router.is_ap") }}</span>{% elif l.online %}<span class="muted">{{ t("router.not_wifi") }}</span>{% else %}<span class="muted">{{ t("router.offline") }}</span>{% endif %}</td>
   </tr>

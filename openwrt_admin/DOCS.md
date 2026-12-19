@@ -45,7 +45,7 @@ notify_new_devices: true     # notification in HA when a never-seen device joins
 notify_service: ""           # optional, e.g. notify.mobile_app_phone (also to your phone)
 notify_random_mac: true      # false = no notifications for random (private) MACs of phones
 new_device_hours: 24         # h, 0 = off: how long a device has the "new" tag
-client_history_days: 30      # days, 0 = off: Wi-Fi client history and roaming (History page)
+client_history_days: 30      # days, 0 = off: client history (Wi-Fi and wired), roaming, unknown devices (History page)
 radio_scan: false            # true = Scan button on the Radios page (neighbouring networks)
 all_tabs: false              # true = Proxy and WireGuard tabs even when not installed on the router
 update_check_hours: 12       # h, 0 = off: check packages to update and new OpenWrt releases
@@ -414,14 +414,18 @@ When a device (MAC address) the app has never seen appears on the network – on
 - Phones use a **random (private) MAC** per Wi-Fi network; such addresses are marked in the notification. `notify_random_mac: false` skips them.
 - APs and the router themselves are never reported.
 
-### Client history and roaming
+### Client history, roaming and unknown devices
 
-The **History** page shows where the Wi-Fi clients were connected: one row per device, a timeline coloured by AP (taller bar = 5/6 GHz, shorter = 2.4 GHz; hover for SSID, time and signal range). Period 24 h, 7 days or 30 days; filter by name / IP / MAC, by AP, or only clients that roamed.
+The **History** page shows where devices were connected – over Wi-Fi and by cable: one row per device, a timeline coloured by AP / switch / router (Wi-Fi: taller bar = 5/6 GHz, shorter = 2.4 GHz; cable = dashed bar; hover for SSID or port, network, time and signal range). Period 24 h, 7 days or 30 days; **All / Wi-Fi / Wired / Unknown**; filter by name / IP / MAC / network, by AP, or only clients that roamed.
+
+- **Network** column: the router interface the device's IP belongs to (`lan · LAN`, `guest · VLAN 30`), the same as on the map. Until the IP is known, at least the network of the SSID on the AP (`guest (network on AP)`).
+- **Wired devices:** from the MAC tables of the AP / switch ports (the same as the map, `wired.locate`) – AP or switch + port; a device that is only in the router's ARP table (plugged into the router or an unmanaged switch) = router, port unknown. A switch forgets a quiet MAC after a few minutes, so a cable session ends only after 10 minutes without being seen. A move to another port / AP or between Wi-Fi and cable is the **moved** event. A MAC seen on Wi-Fi in the last 24 h is never recorded as a cable at the router (its AP may just be offline).
+- **Unknown** = devices without a name from the administrator: not in `names`, not in the Home Assistant device registry and without a DHCP reservation on the router (only the DHCP host name, or nothing). For each: first seen, connected now / last seen, where it connected (AP + SSID, or AP / switch + port) and the network. Currently connected first. The **new** tag is the same as with the new-device notification (`new_device_hours`). The router's device table has a "history" link at every device as well.
 
 - **Roams** = moves to another AP without being offline for more than 90 s. **Ping-pong** = A → B → A within 10 minutes – the client can't decide; usually a sign of weak overlap or a similar signal from both APs (lower the TX power of one, or set a minimum signal).
 - Clicking a device shows its events: connected, AP roam (signal before → after), band change on the same AP, disconnected (with duration and last signal).
 - The "history" link at every client in the client tables opens its detail.
-- Recorded on every AP read (`poll_interval`) into `/data/client_history.sqlite` as sessions (MAC, AP, interface, SSID, band, from–to, signal min/max). The start is taken from the client's connected time, so it is exact; a reconnect between reads is recognised. Clients of an AP that did not answer are not ended (they continue when it answers again). Nothing new is read from the APs.
+- Recorded on every read (`poll_interval`) into `/data/client_history.sqlite` as sessions (MAC, AP / switch / router, interface or port, SSID, band, network, VLAN, IP, from–to, signal min/max); a database from an older version gets the new columns automatically (older sessions without a network). The start is taken from the client's connected time, so it is exact; a reconnect between reads is recognised. Clients of an AP that did not answer are not ended (they continue when it answers again). Nothing new is read from the APs.
 - `client_history_days` (default 30, 0–365, 0 = off, the page disappears). Older sessions are deleted once a day. Delete the file to start over.
 
 ### Updates
@@ -634,7 +638,7 @@ notify_new_devices: true     # upozornění v HA, když se v síti objeví zař�
 notify_service: ""           # volitelně, např. notify.mobile_app_telefon (i do mobilu)
 notify_random_mac: true      # false = neupozorňovat na náhodné (soukromé) MAC telefonů
 new_device_hours: 24         # h, 0 = vypnuto: jak dlouho má zařízení štítek „nové“
-client_history_days: 30      # dny, 0 = vypnuto: historie Wi-Fi klientů a roaming (stránka Historie)
+client_history_days: 30      # dny, 0 = vypnuto: historie klientů (Wi-Fi i kabel), roaming, neznámá zařízení (stránka Historie)
 radio_scan: false            # true = tlačítko Skenovat na stránce Rádia (okolní sítě)
 all_tabs: false              # true = záložky Proxy a WireGuard, i když na routeru nejsou nainstalované
 update_check_hours: 12       # h, 0 = vypnuto: kontrola balíčků k aktualizaci a nové verze OpenWrt
@@ -1003,14 +1007,18 @@ Když se v síti objeví zařízení (MAC adresa), které aplikace ještě nikdy
 - Telefony používají pro každou Wi-Fi **náhodnou (soukromou) MAC**; takové adresy jsou v upozornění označené. `notify_random_mac: false` je vynechá.
 - Samotné AP a router se nehlásí.
 
-### Historie klientů a roaming
+### Historie klientů, roaming a neznámá zařízení
 
-Stránka **Historie** ukazuje, kde byli Wi-Fi klienti připojení: řádek na zařízení, časová osa obarvená podle AP (vyšší pruh = 5/6 GHz, nižší = 2,4 GHz; najetím myší SSID, čas a rozsah signálu). Období 24 h, 7 dní nebo 30 dní; filtr podle jména / IP / MAC, podle AP nebo jen klienti s přechody.
+Stránka **Historie** ukazuje, kde byla zařízení připojená – přes Wi-Fi i kabelem: řádek na zařízení, časová osa obarvená podle AP / switche / routeru (Wi-Fi: vyšší pruh = 5/6 GHz, nižší = 2,4 GHz; kabel = čárkovaný pruh; najetím myší SSID nebo port, síť, čas a rozsah signálu). Období 24 h, 7 dní nebo 30 dní; **Vše / Wi-Fi / Kabel / Neznámá**; filtr podle jména / IP / MAC / sítě, podle AP nebo jen klienti s přechody.
+
+- Sloupec **Síť**: rozhraní routeru, do jehož podsítě patří IP zařízení (`lan · LAN`, `guest · VLAN 30`), stejně jako na mapě. Dokud IP není známá, aspoň síť SSID na AP (`guest (síť na AP)`).
+- **Kabelová zařízení:** z tabulek MAC adres portů AP / switchů (stejně jako mapa, `wired.locate`) – AP nebo switch + port; zařízení, které je jen v ARP routeru (zapojené do routeru nebo nespravovaného switche) = router, port neznámý. Switch tichou MAC po pár minutách zapomene, proto úsek na kabelu končí až po 10 minutách bez vidění. Přesun na jiný port / AP nebo mezi Wi-Fi a kabelem je událost **přepojení**. MAC viděná na Wi-Fi za posledních 24 h se nikdy nezapíše jako kabel u routeru (její AP může být zrovna offline).
+- **Neznámá** = zařízení bez jména od správce: není v `names`, v registru zařízení Home Assistantu ani nemá rezervaci DHCP na routeru (jen jméno z DHCP, nebo žádné). U každého: kdy se poprvé objevilo, připojeno teď / naposledy, kde se připojilo (AP + SSID, nebo AP / switch + port) a síť. Nahoře ta, která jsou připojená teď. Štítek **nové** je stejný jako u upozornění na nová zařízení (`new_device_hours`). Odkaz „historie“ je i u každého zařízení v tabulce na stránce routeru.
 
 - **Přechody** = přesun na jiné AP bez výpadku delšího než 90 s. **Skákání** = A → B → A do 10 minut – klient se nemůže rozhodnout; obvykle slabé překrytí nebo podobný signál z obou AP (snížit výkon jednoho AP nebo nastavit minimální signál).
 - Kliknutím na zařízení se ukážou jeho události: připojení, přechod AP (signál před → po), změna pásma na stejném AP, odpojení (s dobou trvání a posledním signálem).
 - Odkaz „historie“ u každého klienta v tabulkách klientů otevře jeho detail.
-- Zapisuje se při každém čtení AP (`poll_interval`) do `/data/client_history.sqlite` po úsecích (MAC, AP, rozhraní, SSID, pásmo, od–do, signál min/max). Začátek se bere z doby připojení klienta, takže je přesný; nové připojení mezi čteními se pozná. Klienti AP, které neodpovědělo, se neukončují (pokračují, až zase odpoví). Z AP se nečte nic navíc.
+- Zapisuje se při každém čtení (`poll_interval`) do `/data/client_history.sqlite` po úsecích (MAC, AP / switch / router, rozhraní nebo port, SSID, pásmo, síť, VLAN, IP, od–do, signál min/max); databáze ze starší verze dostane nové sloupce sama (starší úseky bez sítě). Začátek se bere z doby připojení klienta, takže je přesný; nové připojení mezi čteními se pozná. Klienti AP, které neodpovědělo, se neukončují (pokračují, až zase odpoví). Z AP se nečte nic navíc.
 - `client_history_days` (výchozí 30, 0–365, 0 = vypnuto, stránka zmizí). Starší úseky se mažou jednou denně. Smazáním souboru se začne znovu.
 
 ### Aktualizace

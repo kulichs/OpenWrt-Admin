@@ -2,6 +2,19 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.39.0
+- **History of unknown devices:** the History page has **All / Wi-Fi / Wired / Unknown**. Unknown = no name from the administrator (not in `names`, not in the Home Assistant device registry, no DHCP reservation on the router). For each: first seen, connected now / last seen, where it connected (AP + SSID, or AP / switch + port) and the network.
+- **Wired devices in the history:** AP / switch + port from the MAC tables (as on the map), a device only in the router's ARP table = router, port unknown. A cable session ends after 10 minutes without being seen (a switch forgets quiet MACs). New event **moved** (other port / AP, Wi-Fi ↔ cable); cable is not counted as roaming.
+- **Network in the history:** every session stores the router interface by IP and its VLAN (and the SSID's network on the AP); new **Network** column, shown in events and tooltips, searchable. The existing database gets the new columns automatically.
+- "history" link at every device on the router page. Demo: wired devices and a few unknown visits (guest Wi-Fi, switch port, DMZ).
+- Verified: tests (wired sessions incl. hold and move, network filled in later, migration of an old database, collecting from Wi-Fi / switch port / router ARP, the Unknown filter in the demo) and the demo. Not yet tried on a real network.
+---
+- **Historie neznámých zařízení:** stránka Historie má **Vše / Wi-Fi / Kabel / Neznámá**. Neznámé = bez jména od správce (není v `names`, v registru zařízení Home Assistantu ani nemá rezervaci DHCP na routeru). U každého: kdy se poprvé objevilo, připojeno teď / naposledy, kde se připojilo (AP + SSID, nebo AP / switch + port) a síť.
+- **Kabelová zařízení v historii:** AP / switch + port z tabulek MAC adres (jako na mapě), zařízení jen v ARP routeru = router, port neznámý. Úsek na kabelu končí po 10 minutách bez vidění (switch tiché MAC zapomíná). Nová událost **přepojení** (jiný port / AP, Wi-Fi ↔ kabel); kabel se nepočítá jako přechod.
+- **Síť v historii:** každý úsek si pamatuje rozhraní routeru podle IP a jeho VLAN (a síť SSID na AP); nový sloupec **Síť**, i v událostech a popiscích, dá se podle ní hledat. Stávající databáze dostane nové sloupce sama.
+- Odkaz „historie“ u každého zařízení na stránce routeru. Demo: kabelová zařízení a pár neznámých návštěv (Wi-Fi pro hosty, port switche, DMZ).
+- Ověřeno: testy (úseky na kabelu vč. výdrže a přepojení, síť doplněná později, migrace staré databáze, sběr z Wi-Fi / portu switche / ARP routeru, filtr Neznámá v demu) a demo. Na skutečné síti zatím nevyzkoušeno.
+
 ## 0.38.0
 - **Tabs by what the router has:** Proxy and WireGuard are shown only when the router has nginx / the proxy configuration, or WireGuard (netifd support, `wg` or an interface). A few quick commands with every device read (`collector.FEAT_CMD`); offline keeps the last known state, unknown shows everything, a direct link to a hidden tab still works. WireGuard HA sensors are not read when WireGuard is missing.
 - **New tab + More** (full access, only when something is missing): WireGuard, reverse proxy, adblock and banIP with what they do, the install commands and **Check again**. The app still installs nothing.

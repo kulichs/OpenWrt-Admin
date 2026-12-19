@@ -273,7 +273,11 @@ openwrt_admin/
   `observe()` po každém `poll()` (v threadu): začátek = teď − `connected`; úsek pokračuje, jen když je stejné AP+ifname a
   začátek ≤ `start` úseku + SLACK (10 s), jinak se zavře a založí nový (pozná A→B→A mezi čteními). Úseky AP, které neodpovědělo,
   se nezavírají; na ose končí po STALE (600 s) bez čtení. Přechod = další úsek do ROAM_GAP (90 s), skákání = návrat
-  do PINGPONG (600 s). Demo: `:memory:` + `demo_fill` (24 h, poslední úsek = AP/pásmo z dema). Chyba DB nesmí shodit poll.
+  do PINGPONG (600 s). Kabel (`kind=wired`, `ifname` = port, u routeru bez portu) z `Store.hist_obs`: porty AP/switchů
+  (`wired.locate`, zapamatované místo jen když MAC zná ARP routeru) + jen ARP routeru (ne MAC z Wi-Fi za 24 h – AP může být offline);
+  úsek kabelu se zavře až po WIRED_HOLD (600 s) bez vidění. Síť úseku = `net_resolver` podle IP (`net`, `vlan`), u Wi-Fi i `ssid_net`;
+  nové sloupce se do staré DB přidají `ALTER TABLE` (`EXTRA_COLS`). Neznámé zařízení = `src` není manual/ha/static (`Store.is_unknown`).
+  Demo: `:memory:` + `demo_fill` (24 h, poslední úsek = AP/pásmo z dema, kabel, `demo_visitors`). Chyba DB nesmí shodit poll.
 - **Role (`identify` v main):** jen uživatelské jméno (`X-Remote-User-Name`) nebo ID (`X-Remote-User-Id`), nikdy zobrazované
   jméno (uživatel si ho mění sám → povýšení práv, audit FND-01). Prázdné seznamy: `store.ha_users` z `config/auth/list`
   (`ha.fetch_users`, každých 5 min) → admin (`system-admin` / owner) plný, ostatní čtení; bez SUPERVISOR_TOKEN (vývoj) plný.

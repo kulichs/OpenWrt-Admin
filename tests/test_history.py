@@ -69,3 +69,100 @@ def test_demo_fill_last_segment_matches_current_ap():
     H.demo_fill(h, now, ["A", "B"], [{"mac": MAC, "ap": "B", "ssid": "Home", "band": "5 GHz"}])
     s = h.segments(now - 86400, now)[MAC]
     assert s[-1]["ap"] == "B" and s[-1]["open"]
+
+
+# ---------------------------------------------------------------- kabel, sit, nezname zarizeni (0.39.0)
+
+def w(ap, port, **kw):
+    return {"mac": MAC, "ap": ap, "ifname": port, "kind": "wired", "connected": None, **kw}
+
+
+def test_wired_hold_move_and_net():
+    h, now = H.History(None, 30), time.time()
+    h.observe(now, [w("SW", "3", ip="")], {"SW"})                       # IP zatim neznama
+    h.observe(now + 30, [w("SW", "3", ip="192.168.10.5", net="iot", vlan=10)], {"SW"})
+    h.observe(now + 300, [], {"SW"})                                   # switch MAC zapomnel – jeste neni odpojeno
+    h.observe(now + 330, [w("SW", "3")], {"SW"})                       # zase videt -> stejny usek
+    s = h.segments(now - 10, now + 340)[MAC]
+    assert len(s) == 1 and s[0]["kind"] == "wired" and s[0]["port"] == "3"
+    assert (s[0]["net"], s[0]["vlan"], s[0]["ip"]) == ("iot", 10, "192.168.10.5")   # doplneno pozdeji
+    h.observe(now + 360, [w("SW", "5")], {"SW"})                       # prepojeno na jiny port
+    h.observe(now + 390, [w("SW", "5")], {"SW"})
+    h.observe(now + 390 + H.WIRED_HOLD + 1, [], {"SW"})                # dlouho nevideno -> odpojeno
+    s = h.segments(now - 10, now + 2000)[MAC]
+    assert [x["port"] for x in s] == ["3", "5"] and not s[-1]["open"]
+    kinds = [e["kind"] for e in reversed(H.events(s))]
+    assert kinds == ["connect", "move", "disconnect"]
+    assert H.summary(s, now - 10, now + 2000)["roams"] == 0             # kabel neni roaming
+    assert h.first_seen([MAC]) == {MAC: now}
+
+
+def test_wifi_segment_keeps_networks():
+    h, now = H.History(None, 30), time.time()
+    h.observe(now, [{**c("A", 10), "ssid_net": "guest", "net": "guest", "vlan": 30, "ip": "192.168.30.9"}], {"A"})
+    x = h.segments(now - 100, now + 10)[MAC][0]
+    assert (x["kind"], x["ssid_net"], x["net"], x["vlan"]) == ("wifi", "guest", "guest", 30)
+
+
+def test_old_database_is_migrated(tmp_path):
+    import sqlite3
+    p, now = tmp_path / "old.sqlite", time.time()
+    db = sqlite3.connect(p)                                            # schema pred 0.39.0 (bez kind/net/…)
+    db.executescript("CREATE TABLE seg (id INTEGER PRIMARY KEY, mac TEXT NOT NULL, ap TEXT NOT NULL, ifname TEXT,"
+                     " ssid TEXT, band TEXT, start REAL NOT NULL, last REAL NOT NULL, end REAL, sig_first INTEGER,"
+                     " sig_last INTEGER, sig_min INTEGER, sig_max INTEGER);")
+    db.execute("INSERT INTO seg (mac, ap, ifname, ssid, band, start, last) VALUES (?,?,?,?,?,?,?)",
+               (MAC, "A", "w0", "Home", "5 GHz", now - 50, now))
+    db.commit()
+    db.close()
+    h = H.History(p, 30)
+    x = h.segments(now - 100, now + 1)[MAC][0]
+    assert x["kind"] == "wifi" and x["net"] == "" and x["vlan"] is None
+    h.observe(now + 30, [w("SW", "1", net="lan")], {"SW", "A"})
+    assert h.segments(now - 100, now + 31)[MAC][-1]["kind"] == "wired"
+
+
+def test_hist_obs_wifi_wired_router_arp():
+    """Store.hist_obs bez zarizeni: Wi-Fi, port switche, jen ARP routeru, sit podle IP routeru."""
+    from types import SimpleNamespace as NS
+
+    from app import main
+    from app.collector import APState
+    router = APState(name="GW", host="192.168.1.1", kind="router", online=True)
+    router.interfaces = [{"name": "lan", "ipv4": "192.168.1.1/24", "device": "br-lan", "vlan": None, "wan": False},
+                         {"name": "cams", "ipv4": "192.168.50.1/24", "device": "br-lan.50", "vlan": 50, "wan": False}]
+    ap = APState(name="AP1", host="192.168.1.2", online=True, mac="02:aa:00:00:00:02")
+    ap.clients = [{"mac": "02:aa:00:00:00:10", "ap": "AP1", "ifname": "w0", "ssid": "Cams", "network": "cams",
+                   "band": "2,4 GHz", "signal": -60, "connected": 100}]
+    sw = APState(name="SW1", host="192.168.1.5", kind="switch", online=True, mac="02:aa:00:00:00:05")
+    router.arp = {"192.168.1.2": ap.mac, "192.168.50.10": "02:aa:00:00:00:10", "192.168.1.20": "02:aa:00:00:00:20",
+                  "192.168.1.30": "02:aa:00:00:00:30", "192.168.1.40": "02:aa:00:00:00:40"}
+    wired = {"by_ap": {"SW1": [{"mac": "02:aa:00:00:00:20", "port": "4"},
+                               {"mac": "02:aa:00:00:00:99", "port": "6", "stale": 1.0}]},   # stara, router ji nezna
+             "ap_macs": {ap.mac, sw.mac}}
+    info = {"02:aa:00:00:00:10": {"ip": "192.168.50.10"}, "02:aa:00:00:00:20": {"ip": "192.168.1.20"},
+            "02:aa:00:00:00:30": {"ip": "192.168.1.30"}, "02:aa:00:00:00:40": {"ip": "192.168.1.40"}}
+    st = NS(router=router, aps=[ap], switches=[sw], wired_state=wired, info=info, WIFI_MEMORY=86400,
+            hist_wifi_seen={"02:aa:00:00:00:40": time.time() - 60})   # byl na Wi-Fi AP, ktere je ted offline
+    obs, online = main.Store.hist_obs(st)
+    by = {o["mac"]: o for o in obs}
+    assert online == {"AP1", "SW1", "GW"}
+    assert by["02:aa:00:00:00:10"]["kind"] == "wifi" and by["02:aa:00:00:00:10"]["net"] == "cams"
+    assert by["02:aa:00:00:00:10"]["vlan"] == 50 and by["02:aa:00:00:00:10"]["ssid_net"] == "cams"
+    assert (by["02:aa:00:00:00:20"]["ap"], by["02:aa:00:00:00:20"]["ifname"]) == ("SW1", "4")
+    assert by["02:aa:00:00:00:30"]["ap"] == "GW" and by["02:aa:00:00:00:30"]["ifname"] == ""   # jen v ARP routeru
+    assert by["02:aa:00:00:00:30"]["net"] == "lan" and by["02:aa:00:00:00:30"]["vlan"] is None
+    assert "02:aa:00:00:00:40" not in by and "02:aa:00:00:00:99" not in by and ap.mac not in by
+
+
+def test_unknown_filter_page(client):
+    from conftest import hdr
+    r = client.get("/history?show=unknown", headers=hdr(htmx=False))
+    assert r.status_code == 200
+    assert "02:00:00:00:50:01" in r.text and "guest · VLAN 30" in r.text     # navsteva na Wi-Fi pro hosty
+    assert "Switch-Core · port 7" in r.text                                  # navsteva na portu switche
+    assert ">NAS<" not in r.text and ">Home Assistant<" not in r.text        # jmeno z HA = zname
+    r = client.get("/history?show=wired", headers=hdr(htmx=False))
+    assert ">NAS<" in r.text and 'class="wired' in r.text
+    r = client.get("/history?mac=02:00:00:00:50:02", headers=hdr(htmx=False))
+    assert "ev-connect" in r.text and "192.168.1.177" in r.text

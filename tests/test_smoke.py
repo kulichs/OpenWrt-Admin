@@ -3,7 +3,7 @@ import pytest
 
 from conftest import hdr
 
-PAGES = ["/", "/clients", "/history", "/history?period=30d&roam=1", "/ssids", "/radios", "/radios?plan=1", "/map",
+PAGES = ["/", "/clients", "/history", "/history?period=30d&roam=1", "/history?show=unknown", "/history?show=wired&period=7d", "/ssids", "/radios", "/radios?plan=1", "/map",
          "/stats", "/setup", "/services", "/vlans", "/vlans/body", "/ap/AP-Living", "/ap/Router",
          "/ap/Router/firewall", "/ap/Router/firewall/body", "/ap/Router/dhcp", "/ap/Router/dhcp/body",
          "/ap/Router/dns", "/ap/Router/dns/body", "/ap/Router/proxy", "/ap/Router/proxy/body", "/ap/Router/wg", "/ap/Router/wg/body", "/ap/Router/more", "/ap/Router/services", "/ap/Router/services/body",

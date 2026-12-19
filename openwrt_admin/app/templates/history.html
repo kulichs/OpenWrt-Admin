@@ -1,21 +1,27 @@
 {% extends "base.html" %}
+{% macro netl(n) %}{% if n.iface %}{{ n.iface }} · {{ t("map.lan") if n.vlan is none else "VLAN " ~ n.vlan }}{% else %}<span title="{{ t('hist.net_ap_title') }}">{{ n.ssid_net }} ({{ t("hist.net_ap") }})</span>{% endif %}{% endmacro %}
+{% macro placel(x) %}{% if x.kind == "wired" %}{{ x.ap }} · {% if x.port %}{{ t("hist.port", p=x.port) }}{% else %}{{ t("hist.cable") }}{% endif %}{% else %}{{ x.ap }} · {{ x.ssid }}{% if x.band %} · {{ x.band | band }}{% endif %}{% endif %}{% endmacro %}
+{% macro segnet(x) %}{% if x.net or x.ssid_net %} · {{ netl({"iface": x.net, "vlan": x.vlan, "ssid_net": x.ssid_net}) }}{% endif %}{% endmacro %}
 {% block content %}
 {% if not enabled %}
 <p class="muted">{{ t("hist.off") }}</p>
 {% else %}
 <p class="muted small">{{ t("hist.intro", days=days) }}{% if oldest %} {{ t("hist.oldest", t=(oldest | clock)) }}{% endif %}</p>
 <form class="filters" method="get" action="{{ base }}/history">
-  <span class="seg">{% for p in periods %}<a class="btn-seg {{ 'active' if p == period }}" href="?period={{ p }}{% if mac %}&mac={{ mac | urlencode }}{% endif %}{% if q %}&q={{ q | urlencode }}{% endif %}{% if ap %}&ap={{ ap | urlencode }}{% endif %}{% if roam %}&roam=1{% endif %}">{{ t("hist.p_" ~ p) }}</a>{% endfor %}</span>
+  <span class="seg">{% for p in periods %}<a class="btn-seg {{ 'active' if p == period }}" href="?period={{ p }}{% if mac %}&mac={{ mac | urlencode }}{% endif %}{% if q %}&q={{ q | urlencode }}{% endif %}{% if ap %}&ap={{ ap | urlencode }}{% endif %}{% if roam %}&roam=1{% endif %}{% if show %}&show={{ show }}{% endif %}">{{ t("hist.p_" ~ p) }}</a>{% endfor %}</span>
+  <span class="seg">{% for v in shows %}<a class="btn-seg {{ 'active' if v == show }}" href="?period={{ period }}{% if v %}&show={{ v }}{% endif %}{% if q %}&q={{ q | urlencode }}{% endif %}{% if ap %}&ap={{ ap | urlencode }}{% endif %}" title="{{ t('hist.show_' ~ (v or 'all') ~ '_title') }}">{{ t("hist.show_" ~ (v or "all")) }}</a>{% endfor %}</span>
   <input type="hidden" name="period" value="{{ period }}">
+  {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
   {% if mac %}<input type="hidden" name="mac" value="{{ mac }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ t('clients.search') }}">
   <select name="ap"><option value="">{{ t("clients.all_aps") }}</option>
     {% for a in colors %}<option {{ 'selected' if a == ap }}>{{ a }}</option>{% endfor %}</select>
   <label class="chk"><input type="checkbox" name="roam" value="1" {{ 'checked' if roam }}> {{ t("hist.only_roam") }}</label>
   <button type="submit">{{ t("clients.filter") }}</button>
-  {% if mac %}<a href="?period={{ period }}">{{ t("hist.all") }}</a>{% endif %}
+  {% if mac %}<a href="?period={{ period }}{% if show %}&show={{ show }}{% endif %}">{{ t("hist.all") }}</a>{% endif %}
   <span class="muted">{{ t("clients.count", n=(rows | length)) }}</span>
 </form>
+{% if show == "unknown" %}<p class="muted small">{{ t("hist.unknown_intro") }}</p>{% endif %}
 <p class="hist-legend">{% for a, c in colors.items() %}<span><i style="background: {{ c }}"></i>{{ a }}</span>{% endfor %}
   <span class="muted small">{{ t("hist.legend_band") }}</span></p>
 
@@ -24,26 +30,37 @@
     <th class="hist-axis"><svg viewBox="0 0 1000 14" preserveAspectRatio="none" class="hist-ticks">
       {% for k in ticks %}<line x1="{{ k.x }}" x2="{{ k.x }}" y1="8" y2="14"/>{% endfor %}</svg>
       <div class="hist-labels">{% for k in ticks %}<span style="left: {{ k.x / 10 }}%">{{ k.t | clock("%H:%M" if step < 86400 else "%d.%m.") }}</span>{% endfor %}</div></th>
+    <th>{{ t("hist.net") }}</th>
+    {% if show == "unknown" %}
+    <th>{{ t("hist.first") }}</th><th>{{ t("hist.where") }}</th>
+    {% else %}
     <th class="num" title="{{ t('hist.roams_title') }}">{{ t("hist.roams") }}</th>
     <th class="num" title="{{ t('hist.pingpong_title') }}">{{ t("hist.pingpong") }}</th>
-    <th>{{ t("hist.share") }}</th><th class="num">{{ t("hist.worst") }}</th></tr></thead>
+    <th>{{ t("hist.share") }}</th><th class="num">{{ t("hist.worst") }}</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
   <tr class="{{ 'sel' if r.mac == mac }}">
-    <td><a href="?period={{ period }}&mac={{ r.mac | urlencode }}">{{ r.name or r.mac }}</a>{% if r.name %}<br><span class="mono muted small">{{ r.mac }}</span>{% endif %}</td>
+    <td><a href="?period={{ period }}&mac={{ r.mac | urlencode }}{% if show %}&show={{ show }}{% endif %}">{{ r.name or r.mac }}</a>{% if r.new is recent %} <span class="tag tag-new" title="{{ t('new.title', ago=(r.new | ago)) }}">{{ t("new.tag") }}</span>{% endif %}{% if r.name %}<br><span class="mono muted small">{{ r.mac }}</span>{% endif %}{% if r.ip %}<br><span class="mono muted small">{{ r.ip }}</span>{% endif %}</td>
     <td class="hist-bar"><svg viewBox="0 0 1000 18" preserveAspectRatio="none">
       {% for k in ticks %}<line class="grid" x1="{{ k.x }}" x2="{{ k.x }}" y1="0" y2="18"/>{% endfor %}
-      {% for b in r.bars %}<rect x="{{ b.x }}" y="{{ 3 if b.band == '5 GHz' or b.band == '6 GHz' else 7 }}" width="{{ b.w }}" height="{{ 12 if b.band == '5 GHz' or b.band == '6 GHz' else 8 }}" fill="{{ b.color }}"{% if b.open %} class="open"{% endif %}><title>{{ b.ap }} · {{ b.ssid }} · {{ (b.band | band) or "–" }}
+      {% for b in r.bars %}{% if b.kind == "wired" %}<rect x="{{ b.x }}" y="5" width="{{ b.w }}" height="10" fill="{{ b.color }}" class="wired{{ ' open' if b.open }}"><title>{{ placel(b) }}{{ segnet(b) }}
+{{ b.start | clock }} – {{ t("hist.now") if b.open else (b.end | clock) }} ({{ b.dur | duration }})</title></rect>{% else %}<rect x="{{ b.x }}" y="{{ 3 if b.band == '5 GHz' or b.band == '6 GHz' else 7 }}" width="{{ b.w }}" height="{{ 12 if b.band == '5 GHz' or b.band == '6 GHz' else 8 }}" fill="{{ b.color }}"{% if b.open %} class="open"{% endif %}><title>{{ b.ap }} · {{ b.ssid }} · {{ (b.band | band) or "–" }}{{ segnet(b) }}
 {{ b.start | clock }} – {{ t("hist.now") if b.open else (b.end | clock) }} ({{ b.dur | duration }})
-{{ t("col.signal") }}: {{ b.sig_min if b.sig_min is not none else "–" }} … {{ b.sig_max if b.sig_max is not none else "–" }} dBm</title></rect>{% endfor %}
+{{ t("col.signal") }}: {{ b.sig_min if b.sig_min is not none else "–" }} … {{ b.sig_max if b.sig_max is not none else "–" }} dBm</title></rect>{% endif %}{% endfor %}
     </svg></td>
-    <td class="num">{{ r.sum.roams }}</td>
+    <td class="small">{% for n in r.nets[:3] %}{{ netl(n) }}{% if not loop.last %}<br>{% endif %}{% else %}–{% endfor %}</td>
+    {% if show == "unknown" %}
+    <td class="small">{% if r.first %}{{ r.first | clock("%d.%m. %H:%M") }}{% else %}–{% endif %}<br><span class="muted">{% if r.open %}{{ t("hist.online_now") }}{% else %}{{ t("hist.last_seen", t=(r.last | clock("%d.%m. %H:%M"))) }}{% endif %}</span></td>
+    <td class="small">{% for p in r.places[:4] %}{{ p[1] }} · {% if p[0] == "wired" %}{% if p[2] %}{{ t("hist.port", p=p[2]) }}{% else %}{{ t("hist.cable") }}{% endif %}{% else %}{{ p[2] }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}{% if r.places | length > 4 %}<br><span class="muted">+{{ r.places | length - 4 }}</span>{% endif %}</td>
+    {% else %}
+    <td class="num">{{ r.sum.roams if not r.wired else "–" }}</td>
     <td class="num">{% if r.sum.pingpong %}<span class="tag tag-pp" title="{{ t('hist.pingpong_title') }}">{{ r.sum.pingpong }}</span>{% else %}0{% endif %}</td>
     <td class="small">{% for a, f in r.sum.share[:3] %}<span class="hist-share"><i style="background: {{ colors.get(a, '#888') }}"></i>{{ a }} {{ (f * 100) | round | int }} %</span> {% endfor %}</td>
     <td class="num"><span class="sig {{ r.sum.worst | sigclass }}">{{ r.sum.worst if r.sum.worst is not none else "–" }}</span></td>
+    {% endif %}
   </tr>
   {% else %}
-  <tr><td colspan="6" class="empty">{{ t("hist.none") }}</td></tr>
+  <tr><td colspan="{{ 5 if show == 'unknown' else 7 }}" class="empty">{{ t("hist.none_unknown" if show == "unknown" else "hist.none") }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -56,8 +73,9 @@
   {% for e in events %}
   <tr><td class="mono">{{ e.t | clock("%d.%m. %H:%M:%S") }}</td>
     <td><span class="tag ev-{{ e.kind }}">{{ t("hist.ev_" ~ e.kind) }}</span></td>
-    <td>{% if e.kind == "connect" %}{{ e.to.ap }} · {{ e.to.ssid }} · {{ (e.to.band | band) or "–" }}{% if e.to.sig_first is not none %} · {{ e.to.sig_first }} dBm{% endif %}
-      {% elif e.kind == "disconnect" %}{{ e.from.ap }} · {{ t("hist.lasted", d=((e.from.end - e.from.start) | duration)) }}{% if e.from.sig_last is not none %} · {{ t("hist.last_sig", s=e.from.sig_last) }}{% endif %}
+    <td>{% if e.kind == "connect" %}{% if e.to.kind == "wired" %}{{ placel(e.to) }}{% else %}{{ e.to.ap }} · {{ e.to.ssid }} · {{ (e.to.band | band) or "–" }}{% if e.to.sig_first is not none %} · {{ e.to.sig_first }} dBm{% endif %}{% endif %}{{ segnet(e.to) }}{% if e.to.ip %} · <span class="mono">{{ e.to.ip }}</span>{% endif %}
+      {% elif e.kind == "move" %}{{ placel(e.from) }} → {{ placel(e.to) }}{{ segnet(e.to) }}
+      {% elif e.kind == "disconnect" %}{{ e.from.ap }}{% if e.from.kind == "wired" and e.from.port %} · {{ t("hist.port", p=e.from.port) }}{% endif %} · {{ t("hist.lasted", d=((e.from.end - e.from.start) | duration)) }}{% if e.from.sig_last is not none %} · {{ t("hist.last_sig", s=e.from.sig_last) }}{% endif %}
       {% else %}{{ e.from.ap }} {{ (e.from.band | band) }}{% if e.from.sig_last is not none %} ({{ e.from.sig_last }} dBm){% endif %} → {{ e.to.ap }} {{ (e.to.band | band) }}{% if e.to.sig_first is not none %} ({{ e.to.sig_first }} dBm){% endif %}{% endif %}</td></tr>
   {% else %}
   <tr><td colspan="3" class="empty">{{ t("hist.none") }}</td></tr>
