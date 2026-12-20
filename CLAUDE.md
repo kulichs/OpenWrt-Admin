@@ -186,7 +186,8 @@ openwrt_admin/
     zones.py                 # mapa zon klikanim: input/forward zony, forwarding (owa_zf_<id>), rizika
     vlans.py                 # prehled VLAN router + AP (swconfig, DSA, 8021q, 19.07) a kontroly konzistence
     netwiz.py                # nova sit na routeru (VLAN+rozhrani+DHCP+zona) a smazani s uklidem; uci_sim pro demo
-    history.py               # historie Wi-Fi klientu: useky v SQLite, prechody, skakani, demo
+    history.py               # historie klientu (Wi-Fi i kabel, sit): useky v SQLite, prechody, skakani, demo
+    devnames.py              # jmena zarizeni dana v aplikaci (Historie -> Pojmenovat), /data/device_names.json
     hostkeys.py              # overeni klicu SSH serveru (TOFU, /data/known_hosts.json), prijeti noveho klice
     demo.py                  # demo data
     i18n.py, i18n/{cs,en}.json
@@ -276,8 +277,14 @@ openwrt_admin/
   do PINGPONG (600 s). Kabel (`kind=wired`, `ifname` = port, u routeru bez portu) z `Store.hist_obs`: porty AP/switchů
   (`wired.locate`, zapamatované místo jen když MAC zná ARP routeru) + jen ARP routeru (ne MAC z Wi-Fi za 24 h – AP může být offline);
   úsek kabelu se zavře až po WIRED_HOLD (600 s) bez vidění. Síť úseku = `net_resolver` podle IP (`net`, `vlan`), u Wi-Fi i `ssid_net`;
-  nové sloupce se do staré DB přidají `ALTER TABLE` (`EXTRA_COLS`). Neznámé zařízení = `src` není manual/ha/static (`Store.is_unknown`).
+  nové sloupce se do staré DB přidají `ALTER TABLE` (`EXTRA_COLS`). Neznámé zařízení (`Store.is_unknown`) = `src` není
+  manual/app/ha, není v `devnames` a MAC není v `router.static_hosts` – NE podle `src == static` (aktivní zápůjčka ho přepíše na dhcp).
+  MAC z Wi-Fi do WIFI_CABLE_GAP (600 s) se nebere jako kabel na portu; port k jinému AP/switchi a jen-ARP = `weak` (jen prodlouží
+  otevřený úsek na kabelu, jinak falešná přepojení, když AP zapomene MAC dřív než switch nad ním).
   Demo: `:memory:` + `demo_fill` (24 h, poslední úsek = AP/pásmo z dema, kabel, `demo_visitors`). Chyba DB nesmí shodit poll.
+- **Jména z aplikace (`app/devnames.py`):** `/data/device_names.json` {mac: name, note, by, ts}, `src="app"` v `build_info`
+  (po HA, před `names`). Prázdné jméno = jen „známé“. `/devname/save|forget` jen plný přístup + `require_htmx`; nic na zařízení.
+  „Přidat rezervaci DHCP“ = odkaz na záložku DHCP s `?mac=&hn=&net=` (`dhcp_prefill` validuje, jméno → ASCII DHCP jméno).
 - **Role (`identify` v main):** jen uživatelské jméno (`X-Remote-User-Name`) nebo ID (`X-Remote-User-Id`), nikdy zobrazované
   jméno (uživatel si ho mění sám → povýšení práv, audit FND-01). Prázdné seznamy: `store.ha_users` z `config/auth/list`
   (`ha.fetch_users`, každých 5 min) → admin (`system-admin` / owner) plný, ostatní čtení; bez SUPERVISOR_TOKEN (vývoj) plný.

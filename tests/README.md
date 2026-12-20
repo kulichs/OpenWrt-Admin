@@ -17,7 +17,8 @@ Testy běží nad **demo režimem** a nic nespouští na routeru ani AP. Skripty
 | `test_shell.py` | kontrola zastaralého náhledu (`STALE`), skript omezení klíče propustí příkazy aplikace beze změny |
 | `test_key_limit_page.py` | příkazy z Nastavení → Omezení klíče: instalace, opakování, zrušení |
 | `test_hostkeys.py` | změněný klíč SSH zařízení → žádný příkaz neodejde; přijetí jen s plným přístupem |
-| `test_history.py` | historie klientů: úseky, přechody, skákání, AP offline, restart; kabel (port, výdrž, přepojení), síť (LAN/VLAN), migrace DB, sběr pro historii (`hist_obs`), filtr neznámých zařízení |
+| `test_history.py` | historie klientů: úseky, přechody, skákání, AP offline, restart; kabel (port, výdrž, přepojení), síť (LAN/VLAN), migrace DB, sběr pro historii (`hist_obs`), filtr neznámých zařízení; Wi-Fi telefon na portu switche, port k jinému AP (`weak`), síť jednou |
+| `test_devnames.py` | jména zařízení z aplikace: úložiště, pořadí jmen (names > aplikace > HA), neznámé s rezervací, role, CSRF, předvyplnění rezervace DHCP |
 | `test_proxy.py` | reverse proxy: model, validace, kontrola firewallu, soubor pro nginx (se skutečným `nginx -t`, je-li nainstalovaný), skript zápisu v shellu s falešným `uci`/`nginx`/`pidof` (úspěch, návrat), UI v demu |
 | `test_wg.py` | WireGuard: čtení bez tajných klíčů (awk/grep z čtecího příkazu), model z dema, validace nového peeru (jméno, vložený klíč, duplicity, adresa zvenku), skripty v shellu s falešným `wg`/`uci` (klíče z routeru i vložený klíč, PSK jen přes dočasný soubor, soukromý klíč nikam nejde), konfigurace klienta, senzory, UI v demu; nastavení a založení rozhraní (validace, příkazy, selhání `wg genkey` v shellu, vlastní pravidlo portu, UI) |
 | `test_features.py` | záložky podle toho, co router má: parsování sondy (`@@feat`), skryté/viditelné Proxy a WireGuard, + Další jen pro plný přístup, offline drží poslední stav, volba `all_tabs`, Zkontrolovat znovu |

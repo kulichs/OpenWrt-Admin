@@ -12,6 +12,7 @@ import logging
 import os
 import secrets
 import time
+import unicodedata
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -24,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
-from . import actions, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, proxy as pxmod, rules as rulemod, wg as wgmod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
+from . import actions, devnames as devnamesmod, ha, i18n, maint, dhcp as dhcpmod, dns as dnsmod, firewall as fwmod, blocks as blockmod, portfwd as fwdmod, zones as zonemod, vlans as vlanmod, netwiz, proxy as pxmod, rules as rulemod, wg as wgmod, history as histmod, hostkeys, safeapply, radios as radiomod, services as svcmod, stats as statsmod, switch as switchmod, topology, wired as wiredmod
 from .collector import APConfig, APState, band_of, collect_ap, collect_router, norm_band, parse_host_port
 from . import collector
 from .demo import demo_router, demo_scan, demo_states, demo_switch, demo_visitors
@@ -37,6 +38,7 @@ HISTFILE = DATA / "client_history.sqlite"   # historie Wi-Fi klientu (useky na A
 HOSTKEYFILE = DATA / "known_hosts.json"      # otisky klicu SSH serveru (TOFU, hostkeys.py)
 SEENFILE = DATA / "wired_seen.json"   # posledni zname misto kabelovych zarizeni (AP + port)
 KNOWNFILE = DATA / "known_devices.json"  # MAC, ktere add-on uz videl (upozorneni na nova zarizeni)
+NAMESFILE = DATA / "device_names.json"  # jmena zarizeni dana v aplikaci (Pojmenovat v historii)
 UPDATESFILE = DATA / "updates.json"   # posledni kontrola aktualizaci
 BACKUPS = DATA / "backups"            # zalohy konfigurace (sysupgrade -b) – soucast zaloh HA
 INGRESS_IPS = {"172.30.32.2", "127.0.0.1"}
@@ -142,6 +144,10 @@ class Store:
         self.pending: dict[str, tuple[float, dict[str, list[actions.SsidChange]]]] = {}
         # udrzba
         self.known = maint.KnownDevices(KNOWNFILE) if not self.opts.get("demo") else maint.KnownDevices(Path("/nonexistent"))
+        self.devnames = devnamesmod.DeviceNames(None if self.opts.get("demo") else NAMESFILE)
+        if self.opts.get("demo"):   # ukazka jmena z aplikace (Historie -> Pojmenovat)
+            self.devnames.data = {"02:00:00:00:10:04": {"name": "TV Office", "note": "old TV, usually off", "by": "admin",
+                                                        "ts": time.time() - 5 * 86400}}
         self.updates: dict[str, dict] = self._load_json(UPDATESFILE) if not self.opts.get("demo") else {}
         self.upd_busy: set[str] = set()   # prave bezici kontrola aktualizaci
         self.versions: dict = {}        # https://downloads.openwrt.org/.versions.json
@@ -1231,17 +1237,23 @@ class Store:
         return out
 
     # ------------------------------------------------------------ historie (Wi-Fi i kabel)
-    NAMED_SRC = ("manual", "ha", "static")   # jmeno dal spravce (names, registr HA, rezervace) = zname zarizeni
+    WIFI_MEMORY = 86400   # s – MAC videna na Wi-Fi se tak dlouho nebere jako kabel u routeru (AP muze byt offline)
+    WIFI_CABLE_GAP = 600  # s – MAC videna na Wi-Fi se tak dlouho nebere jako kabel na portu (switch ji jeste pamatuje)
 
     def is_unknown(self, mac: str) -> bool:
-        """Nezname zarizeni = bez jmena od spravce (jen DHCP hostname nebo nic)."""
-        return (self.info.get(mac) or {}).get("src", "") not in self.NAMED_SRC
-
-    WIFI_MEMORY = 86400   # s – MAC videna na Wi-Fi se tak dlouho nebere jako kabel u routeru (AP muze byt offline)
+        """Nezname zarizeni = bez jmena od spravce: neni v names, v aplikaci, v registru HA ani nema rezervaci na routeru.
+        (src se na to nehodi – aktivni zapujcka prepise "static" na "dhcp".)"""
+        if (self.info.get(mac) or {}).get("src", "") in ("manual", "app", "ha"):
+            return False
+        if mac in self.devnames.data:
+            return False
+        return not (self.router and mac in self.router.static_hosts)
 
     def hist_obs(self) -> tuple[list[dict], set[str]]:
         """Jedno cteni pro historii: Wi-Fi klienti, kabelova zarizeni na portech AP / switchu (wired.locate) a zarizeni
-        jen v ARP routeru (port neznamy). Kazde se siti = rozhrani routeru podle IP. -> (zaznamy, jmena online zarizeni)."""
+        jen v ARP routeru (port neznamy). Kazde se siti = rozhrani routeru podle IP. -> (zaznamy, jmena online zarizeni).
+        Kabel na portu, za kterym je jine spravovane AP / switch, je "weak": jen prodlouzi uz otevreny usek na kabelu
+        (AP MAC zapomnel driv nez switch nad nim -> jinak falesne prepojeni)."""
         resolve = topology.net_resolver(self.router)
         now = time.time()
         w = self.wired_state or {"by_ap": {}, "ap_macs": set()}
@@ -1264,18 +1276,29 @@ class Store:
         for m, ts in list(wifi_seen.items()):
             if now - ts > self.WIFI_MEMORY:
                 del wifi_seen[m]
+        infra = set(w.get("ap_macs") or ()) | {x.mac for x in [*self.aps, *self.switches] if x.mac}
+        l2 = {x.name: x for x in [*self.switches, *self.aps]}
+        trunk: dict[str, set[str]] = {}            # zarizeni -> porty, za kterymi je jine spravovane AP / switch
+        for name in w["by_ap"]:
+            x = l2.get(name)
+            loc = wiredmod.local_ports(x, self.router) if x is not None and x.online else {}
+            trunk[name] = {pid.split(":")[-1] for m, pid in loc.items() if m in infra and m != x.mac}
         for owner, devs in w["by_ap"].items():
             for d in devs:
                 # zapamatovane misto (switch MAC zapomnel) jen kdyz ho router porad zna
                 if d["mac"] in seen or (d.get("stale") and d["mac"] not in router_arp):
                     continue
-                add(d["mac"], {"mac": d["mac"], "ap": owner, "ifname": str(d["port"]), "kind": "wired"})
-        infra = set(w.get("ap_macs") or ()) | {x.mac for x in [*self.aps, *self.switches] if x.mac}
+                if now - wifi_seen.get(d["mac"], 0) < self.WIFI_CABLE_GAP:   # telefon na chvili mimo Wi-Fi
+                    continue
+                c = {"mac": d["mac"], "ap": owner, "ifname": str(d["port"]), "kind": "wired"}
+                if str(d["port"]) in trunk.get(owner, ()):
+                    c["weak"] = True
+                add(d["mac"], c)
         if router_on:
             for mac in router_arp:
                 if mac in seen or mac in infra or mac in wifi_seen:
                     continue
-                add(mac, {"mac": mac, "ap": self.router.name, "ifname": "", "kind": "wired"})
+                add(mac, {"mac": mac, "ap": self.router.name, "ifname": "", "kind": "wired", "weak": True})
         online = {x.name for x in [*self.aps, *self.switches] if x.online} | ({self.router.name} if router_on else set())
         return out, online
 
@@ -1315,7 +1338,7 @@ class Store:
             log.warning("Jmena z Home Assistantu: %s", self.ha_status)
 
     def build_info(self) -> dict[str, dict]:
-        """MAC -> {ip, hostname, src, lease}. Jmeno: rucne (names) > Home Assistant > DHCP lease > rezervace
+        """MAC -> {ip, hostname, src, lease}. Jmeno: rucne (names) > aplikace (devnames) > Home Assistant > DHCP lease > rezervace
         na routeru. IP: DHCP lease > rezervace > ARP routeru > ARP AP (zarizeni s pevnou IP)."""
         info: dict[str, dict] = {}
 
@@ -1344,6 +1367,9 @@ class Store:
         for mac, name in self.ha_names.items():
             e = get(mac)
             e["hostname"], e["src"] = name, "ha"
+        for mac, name in self.devnames.names().items():   # Pojmenovat v historii (prednost pred HA, ne pred names)
+            e = get(mac)
+            e["hostname"], e["src"] = name, "app"
         for n in self.opts.get("names") or []:
             mac = str(n.get("mac", "")).strip().lower().replace("-", ":")
             if len(mac) == 17 and n.get("name"):
@@ -1840,17 +1866,20 @@ async def history_page(request: Request, period: str = "24h", mac: str = "", q: 
                 continue
             bars.append({**x, "x": (a - since) / span * 1000, "w": max((b - a) / span * 1000, 0.8),
                          "color": colors.get(x["ap"], "#888"), "dur": b - a})
-        nets, places = [], []
+        nets, places, net_keys = [], [], set()
         for x in reversed(ss):              # od nejnovejsiho
             n, p = hist_net(x), hist_place(x)
-            if (n["iface"] or n["ssid_net"]) and n not in nets:
+            key = (n["iface"], n["vlan"]) if n["iface"] else ("", n["ssid_net"])   # Wi-Fi a kabel ve stejne siti = jednou
+            if (n["iface"] or n["ssid_net"]) and key not in net_keys:
+                net_keys.add(key)
                 nets.append(n)
             if p not in places:
                 places.append(p)
         fs = [t for t in (store.known.first_seen(m), first.get(m)) if t]
         rows.append({"mac": m, "name": name, "ip": ip, "sum": sm, "bars": bars, "nets": nets, "places": places,
                      "first": min(fs) if fs else None, "new": store.known.first_seen(m), "last": ss[-1]["end"], "open": ss[-1]["open"],
-                     "wired": all(x.get("kind") == "wired" for x in ss), "src": e.get("src", "")})
+                     "wired": all(x.get("kind") == "wired" for x in ss), "src": e.get("src", ""),
+                     "dn": store.devnames.get(m)})
     if show == "unknown":
         rows.sort(key=lambda r: (not r["open"], -r["last"]))
     else:
@@ -1861,7 +1890,13 @@ async def history_page(request: Request, period: str = "24h", mac: str = "", q: 
     for tt in range(t0, int(now), step):
         ticks.append({"x": (tt - since) / span * 1000, "t": tt})
     evs = histmod.events(segs.get(mac.lower(), [])) if mac else []
-    return render(request, "history.html", page="history", rows=rows, period=period, periods=list(HIST_PERIODS),
+    sel = None
+    if mac and devnamesmod.norm_mac(mac):
+        m = devnamesmod.norm_mac(mac)
+        last = (segs.get(m) or [{}])[-1]
+        sel = {"mac": m, "name": (store.info.get(m) or {}).get("hostname", ""), "dn": store.devnames.get(m),
+               "unknown": store.is_unknown(m), "net": last.get("net") or ""}
+    return render(request, "history.html", sel=sel, page="history", rows=rows, period=period, periods=list(HIST_PERIODS),
                   mac=mac.lower(), q=q, ap=ap, roam=roam, show=show, shows=list(HIST_SHOW), colors=colors, ticks=ticks,
                   events=evs[:100], events_more=max(0, len(evs) - 100),
                   enabled=h.enabled, days=h.days, oldest=h.oldest(), since=since, step=step)
@@ -2163,23 +2198,37 @@ def _dhcp_ctx(ap: APState) -> dict:
             "nets": [n for n in m["_nets"] if not n.startswith("wan")], "tight": [p for p in pools if p["size"] and not p["ignore"] and p["free"] <= 5]}
 
 
+def dhcp_prefill(mac: str, hn: str, net: str) -> dict:
+    """Predvyplneni nove rezervace (odkaz z historie): jen platne hodnoty, jmeno prevedene na DHCP jmeno."""
+    out = {}
+    if devnamesmod.norm_mac(mac):
+        out["mac"] = devnamesmod.norm_mac(mac)
+    h = re.sub(r"-+", "-", re.sub(r"[^A-Za-z0-9-]", "-", unicodedata.normalize("NFKD", hn or "")
+                                  .encode("ascii", "ignore").decode())).strip("-")[:63]
+    if h:
+        out["hn"] = h
+    if re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", net or ""):
+        out["net"] = net
+    return out
+
+
 @app.get("/ap/{name}/dhcp", response_class=HTMLResponse)
-async def device_dhcp(request: Request, name: str):
+async def device_dhcp(request: Request, name: str, mac: str = "", hn: str = "", net: str = ""):
     ap = store.ap(name)
     if ap.kind != "router":
         raise HTTPException(404, "device not found")
     fresh = store.dhcp and time.time() - store.dhcp["ts"] < SVC_FRESH
     return render(request, "dhcp.html", page="ap:" + name, ap=ap, ready=bool(fresh), autorefresh=False,
-                  **(_dhcp_ctx(ap) if fresh else {}))
+                  pre=dhcp_prefill(mac, hn, net), **(_dhcp_ctx(ap) if fresh else {}))
 
 
 @app.get("/ap/{name}/dhcp/body", response_class=HTMLResponse)
-async def device_dhcp_body(request: Request, name: str):
+async def device_dhcp_body(request: Request, name: str, mac: str = "", hn: str = "", net: str = ""):
     ap = store.ap(name)
     if ap.kind != "router":
         raise HTTPException(404, "device not found")
     await store.load_dhcp(max_age=SVC_FRESH)
-    return render(request, "_dhcp_body.html", ap=ap, **_dhcp_ctx(ap))
+    return render(request, "_dhcp_body.html", ap=ap, pre=dhcp_prefill(mac, hn, net), **_dhcp_ctx(ap))
 
 
 def _dns_ctx(ap: APState) -> dict:
@@ -3826,6 +3875,39 @@ async def hostkey_accept(request: Request, hostport: str = Form("")):
     if ok:
         asyncio.create_task(store.poll())
     return result(request, t("hk.accept"), actions.Result(ok, t("hk.accepted", dev=name) if ok else t("msg.bad_request")))
+
+
+@app.post("/devname/save", response_class=HTMLResponse)
+async def devname_save(request: Request, mac: str = Form(""), name: str = Form(""), note: str = Form("")):
+    """Pojmenovat zarizeni / oznacit jako zname (jen v aplikaci, na zarizenich se nic nemeni). Jen plny pristup."""
+    require_htmx(request)
+    t = request.state.t
+    title = t("dn.title")
+    if request.state.user["role"] != "full":
+        return result(request, title, actions.Result(False, t("msg.no_permission")))
+    m = devnamesmod.norm_mac(mac)
+    if not m:
+        return result(request, title, actions.Result(False, t("msg.bad_request")))
+    e = store.devnames.set(m, name, note, who(request))
+    store.info = store.build_info()
+    log.info("%s: jmeno zarizeni %s = %r", who(request), m, e["name"])
+    return result(request, title, actions.Result(True, t("dn.saved", who=e["name"] or m) if e["name"] else t("dn.saved_known", who=m)))
+
+
+@app.post("/devname/forget", response_class=HTMLResponse)
+async def devname_forget(request: Request, mac: str = Form("")):
+    """Smazat jmeno z aplikace – zarizeni zase podle names / HA / DHCP (a muze byt nezname). Jen plny pristup."""
+    require_htmx(request)
+    t = request.state.t
+    title = t("dn.forget")
+    if request.state.user["role"] != "full":
+        return result(request, title, actions.Result(False, t("msg.no_permission")))
+    m = devnamesmod.norm_mac(mac)
+    ok = bool(m) and store.devnames.forget(m)
+    if ok:
+        store.info = store.build_info()
+        log.info("%s: jmeno zarizeni %s smazano", who(request), m)
+    return result(request, title, actions.Result(ok, t("dn.forgotten", who=m) if ok else t("msg.bad_request")))
 
 
 @app.post("/clients/kick", response_class=HTMLResponse)

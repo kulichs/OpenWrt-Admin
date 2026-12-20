@@ -2,6 +2,23 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.40.0
+- **Name a device from the history:** **Name… / Save as known** (full access only) at every unknown device and in the device detail – name and an optional note, an empty name just marks the device as known. Stored only in the app (`/data/device_names.json`, with who and when), nothing changes on the devices. The name is used everywhere in the app (tag *app*); order: `names` > name in the app > Home Assistant > DHCP > reservation. **Forget name** in the detail and in Settings (list of devices named in the app).
+- **Add DHCP reservation** from the history: opens the router's DHCP tab with the MAC, name and network filled in (saved with the usual preview).
+- Fix: a device with a DHCP reservation was listed as unknown while it had an active lease.
+- Fix: a phone that dropped off Wi-Fi for a moment was recorded as a cable on the switch port leading to its AP (a MAC seen on Wi-Fi in the last 10 minutes is no longer recorded as a cable on a port).
+- Fix: a wired device behind an AP jumped to the switch port above that AP (or to the router) when the AP forgot its MAC first – such a sighting now only extends the session on the deeper port, no false "moved" events.
+- Fix: the same network shown twice in the Network column (Wi-Fi and cable in the same network).
+- Verified: tests (name store, name order, unknown with reservation + lease, roles, CSRF, DHCP prefill, the three history fixes on synthetic data) and the demo. Not yet tried on a real network.
+---
+- **Pojmenování zařízení z historie:** **Pojmenovat… / Uložit jako známé** (jen plný přístup) u každého neznámého zařízení a v detailu zařízení – jméno a nepovinná poznámka, prázdné jméno zařízení jen označí jako známé. Ukládá se jen v aplikaci (`/data/device_names.json`, i kdo a kdy), na zařízeních se nic nemění. Jméno se použije všude v aplikaci (štítek *aplikace*); pořadí: `names` > jméno z aplikace > Home Assistant > DHCP > rezervace. **Zapomenout jméno** v detailu a v Nastavení (seznam pojmenovaných v aplikaci).
+- **Přidat rezervaci DHCP** z historie: otevře záložku DHCP routeru s předvyplněnou MAC, jménem a sítí (ukládá se s obvyklým náhledem).
+- Oprava: zařízení s rezervací DHCP se ukazovalo jako neznámé, když mělo aktivní zápůjčku.
+- Oprava: telefon, který na chvíli spadl z Wi-Fi, se zapsal jako kabel na portu switche vedoucím k jeho AP (MAC viděná na Wi-Fi za posledních 10 minut se už jako kabel na portu nezapisuje).
+- Oprava: kabelové zařízení za AP přeskakovalo na port switche nad tím AP (nebo k routeru), když AP zapomnělo jeho MAC dřív – takové vidění teď jen prodlouží úsek na hlubším portu, žádná falešná přepojení.
+- Oprava: stejná síť dvakrát ve sloupci Síť (Wi-Fi a kabel ve stejné síti).
+- Ověřeno: testy (úložiště jmen, pořadí jmen, neznámé s rezervací + zápůjčkou, role, CSRF, předvyplnění DHCP, tři opravy historie na syntetických datech) a demo. Na skutečné síti zatím nevyzkoušeno.
+
 ## 0.39.2
 - **Updates after sysupgrade:** the update overview no longer shows packages from a check made before the device was flashed or restarted. The result now stores the firmware it was taken on; when the firmware (version or revision) changes, or the device has booted since the check (now − uptime), the result is dropped and a new check runs right away. An older `updates.json` without the firmware field still works (only the restart rule applies). The dashboard tile and package selection use the same rule. A new OpenWrt release is still compared with the firmware installed now, so the installed version is not offered. `updates.json` is written atomically.
 - Verified: tests (firmware change, restart, old format, offline device, a check right after boot, the newer-release rule, dropping and re-checking in the Store, demo). Not yet tried on a real device.

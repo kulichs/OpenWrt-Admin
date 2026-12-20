@@ -78,9 +78,27 @@ logread -e dropbear | grep {{ un }}</pre>
     <dt>Home Assistant</dt>
     <dd>{% if store.ha_status == 'ok' %}<span class="sig good">OK</span> · {{ t("setup.ha_ok", n=(store.ha_names | length)) }}{% elif store.ha_status == 'off' %}<span class="muted">{{ t("setup.ha_off") }}</span>{% else %}<span class="err">{{ store.ha_status }}</span>{% endif %}</dd>
     <dt>{{ t("setup.names_manual") }}</dt><dd>{{ (store.opts.names or []) | length }}</dd>
+    <dt>{{ t("setup.names_app") }}</dt><dd>{{ store.devnames.data | length }}</dd>
     {% if store.router %}<dt>{{ t("setup.names_static") }}</dt><dd>{{ store.router.static_hosts | length }}</dd>{% endif %}
   </dl>
   <p class="muted small">{{ t("setup.names_hint") }}</p>
+  {% set dnr = store.devnames.rows() %}
+  {% if dnr %}
+  <h3>{{ t("setup.names_app") }}</h3>
+  <table class="list">
+    <thead><tr><th>{{ t("dn.name") }}</th><th>MAC</th><th>{{ t("dn.note") }}</th><th>{{ t("dn.who_when") }}</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for d in dnr %}
+    <tr><td>{{ d.name or t("dn.no_name") }}</td>
+      <td class="mono">{{ d.mac }}{% if store.history.enabled %} <a class="small histlink" href="{{ base }}/history?mac={{ d.mac | urlencode }}">{{ t("hist.link") }}</a>{% endif %}</td>
+      <td class="small">{{ d.note or "–" }}</td><td class="small muted">{{ d.by or "?" }}, {{ d.ts | clock("%d.%m.%Y %H:%M") }}</td>
+      {% if can_edit %}<td><form hx-post="{{ base }}/devname/forget" hx-target="#dn-setup-out" hx-confirm="{{ t('dn.forget_confirm') }}">
+        <input type="hidden" name="mac" value="{{ d.mac }}"><button type="submit" class="secondary">{{ t("dn.forget") }}</button></form></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div id="dn-setup-out" hx-preserve></div>
+  {% endif %}
 </div>
 <div class="panel">
   <h2>{{ t("setup.maint_title") }}</h2>

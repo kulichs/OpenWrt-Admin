@@ -142,7 +142,7 @@ def test_hist_obs_wifi_wired_router_arp():
              "ap_macs": {ap.mac, sw.mac}}
     info = {"02:aa:00:00:00:10": {"ip": "192.168.50.10"}, "02:aa:00:00:00:20": {"ip": "192.168.1.20"},
             "02:aa:00:00:00:30": {"ip": "192.168.1.30"}, "02:aa:00:00:00:40": {"ip": "192.168.1.40"}}
-    st = NS(router=router, aps=[ap], switches=[sw], wired_state=wired, info=info, WIFI_MEMORY=86400,
+    st = NS(router=router, aps=[ap], switches=[sw], wired_state=wired, info=info, WIFI_MEMORY=86400, WIFI_CABLE_GAP=600,
             hist_wifi_seen={"02:aa:00:00:00:40": time.time() - 60})   # byl na Wi-Fi AP, ktere je ted offline
     obs, online = main.Store.hist_obs(st)
     by = {o["mac"]: o for o in obs}
@@ -166,3 +166,48 @@ def test_unknown_filter_page(client):
     assert ">NAS<" in r.text and 'class="wired' in r.text
     r = client.get("/history?mac=02:00:00:00:50:02", headers=hdr(htmx=False))
     assert "ev-connect" in r.text and "192.168.1.177" in r.text
+
+
+# ---------------------------------------------------------------- opravy 0.40.0: Wi-Fi na switchi, port k AP
+
+def test_weak_cable_keeps_deeper_place():
+    """MAC videna jen na portu k jinemu AP (nebo jen v ARP) prodlouzi usek na hlubsim portu, neprepoji ho."""
+    h, now = H.History(None, 30), time.time()
+    h.observe(now, [w("AP1", "3")], {"AP1", "SW"})
+    h.observe(now + 30, [w("SW", "2", weak=True)], {"AP1", "SW"})       # AP1 MAC zapomnel, switch nad nim ne
+    h.observe(now + 60, [w("GW", "", weak=True)], {"AP1", "SW", "GW"})  # uz jen ARP routeru
+    h.observe(now + 90, [w("AP1", "3")], {"AP1", "SW", "GW"})
+    s = h.segments(now - 10, now + 100)[MAC]
+    assert len(s) == 1 and s[0]["ap"] == "AP1" and s[0]["port"] == "3" and s[0]["end"] == now + 100
+    h2 = H.History(None, 30)                                            # bez otevreneho useku se zapise normalne
+    h2.observe(now, [w("SW", "2", weak=True)], {"SW"})
+    assert h2.segments(now - 10, now + 10)[MAC][0]["ap"] == "SW"
+
+
+def test_hist_obs_wifi_gap_and_trunk_port():
+    from types import SimpleNamespace as NS
+
+    from app import main
+    from app.collector import APState
+    router = APState(name="GW", host="192.168.1.1", kind="router", online=True, mac="02:bb:00:00:00:01")
+    router.interfaces = [{"name": "lan", "ipv4": "192.168.1.1/24", "device": "br-lan", "vlan": None, "wan": False}]
+    ap = APState(name="AP1", host="192.168.1.2", online=True, mac="02:bb:00:00:00:02")
+    sw = APState(name="SW1", host="192.168.1.5", kind="switch", online=True, mac="02:bb:00:00:00:05")
+    sw.arp = {"192.168.1.1": router.mac}
+    phone, cam, pc = "02:bb:00:00:00:10", "02:bb:00:00:00:20", "02:bb:00:00:00:30"
+    sw.arl = {"sw:24": [router.mac], "sw:2": [ap.mac, phone, cam], "sw:7": [pc]}   # port 2 vede k AP1
+    wired = {"by_ap": {"SW1": [{"mac": phone, "port": "2"}, {"mac": cam, "port": "2"}, {"mac": pc, "port": "7"}]},
+             "ap_macs": {ap.mac, sw.mac}}
+    st = NS(router=router, aps=[ap], switches=[sw], wired_state=wired, info={}, WIFI_MEMORY=86400,
+            WIFI_CABLE_GAP=600, hist_wifi_seen={phone: time.time() - 60})          # telefon pred minutou na Wi-Fi
+    by = {o["mac"]: o for o in main.Store.hist_obs(st)[0]}
+    assert phone not in by                                                       # neni to kabel na switchi
+    assert by[cam].get("weak") and not by[pc].get("weak")                        # port k AP1 = jen prodlouzit
+
+
+def test_unknown_page_one_net_label(client):
+    from conftest import hdr
+    r = client.get("/history?show=unknown", headers=hdr(htmx=False))
+    import re
+    row = re.sub(r"<svg.*?</svg>", "", r.text.split("02:00:00:00:50:01", 1)[1].split("</tr>", 1)[0], flags=re.S)
+    assert row.count("guest · VLAN 30") == 1                                     # Wi-Fi na dvou AP, sit jednou

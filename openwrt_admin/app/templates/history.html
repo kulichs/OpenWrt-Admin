@@ -2,6 +2,17 @@
 {% macro netl(n) %}{% if n.iface %}{{ n.iface }} · {{ t("map.lan") if n.vlan is none else "VLAN " ~ n.vlan }}{% else %}<span title="{{ t('hist.net_ap_title') }}">{{ n.ssid_net }} ({{ t("hist.net_ap") }})</span>{% endif %}{% endmacro %}
 {% macro placel(x) %}{% if x.kind == "wired" %}{{ x.ap }} · {% if x.port %}{{ t("hist.port", p=x.port) }}{% else %}{{ t("hist.cable") }}{% endif %}{% else %}{{ x.ap }} · {{ x.ssid }}{% if x.band %} · {{ x.band | band }}{% endif %}{% endif %}{% endmacro %}
 {% macro segnet(x) %}{% if x.net or x.ssid_net %} · {{ netl({"iface": x.net, "vlan": x.vlan, "ssid_net": x.ssid_net}) }}{% endif %}{% endmacro %}
+{% macro nameform(mac, name, note, net) %}<details class="devname"><summary>{{ t("dn.button") }}</summary>
+  <div class="cmd-out"></div>
+  <form class="filters edit" hx-post="{{ base }}/devname/save" hx-target="previous .cmd-out">
+    <input type="hidden" name="mac" value="{{ mac }}">
+    <label>{{ t("dn.name") }} <input name="name" maxlength="64" value="{{ name }}" placeholder="{{ t('dn.name_ph') }}"></label>
+    <label>{{ t("dn.note") }} <input name="note" maxlength="200" value="{{ note }}" placeholder="{{ t('dn.note_ph') }}"></label>
+    <button type="submit">{{ t("dn.save") }}</button>
+    {% if store.router %}<a class="small" href="{{ base }}/ap/{{ store.router.name | urlencode }}/dhcp?{{ {'mac': mac, 'hn': name, 'net': net} | urlencode }}" title="{{ t('dn.dhcp_title') }}">{{ t("dn.dhcp") }}</a>{% endif %}
+  </form>
+  <p class="muted small">{{ t("dn.hint") }}</p>
+</details>{% endmacro %}
 {% block content %}
 {% if not enabled %}
 <p class="muted">{{ t("hist.off") }}</p>
@@ -40,7 +51,8 @@
   <tbody>
   {% for r in rows %}
   <tr class="{{ 'sel' if r.mac == mac }}">
-    <td><a href="?period={{ period }}&mac={{ r.mac | urlencode }}{% if show %}&show={{ show }}{% endif %}">{{ r.name or r.mac }}</a>{% if r.new is recent %} <span class="tag tag-new" title="{{ t('new.title', ago=(r.new | ago)) }}">{{ t("new.tag") }}</span>{% endif %}{% if r.name %}<br><span class="mono muted small">{{ r.mac }}</span>{% endif %}{% if r.ip %}<br><span class="mono muted small">{{ r.ip }}</span>{% endif %}</td>
+    <td><a href="?period={{ period }}&mac={{ r.mac | urlencode }}{% if show %}&show={{ show }}{% endif %}">{{ r.name or r.mac }}</a>{% if r.new is recent %} <span class="tag tag-new" title="{{ t('new.title', ago=(r.new | ago)) }}">{{ t("new.tag") }}</span>{% endif %}{% if r.name %}<br><span class="mono muted small">{{ r.mac }}</span>{% endif %}{% if r.ip %}<br><span class="mono muted small">{{ r.ip }}</span>{% endif %}
+      {% if show == "unknown" and can_edit %}{{ nameform(r.mac, r.name, "", (r.nets[0].iface if r.nets else "")) }}{% endif %}</td>
     <td class="hist-bar"><svg viewBox="0 0 1000 18" preserveAspectRatio="none">
       {% for k in ticks %}<line class="grid" x1="{{ k.x }}" x2="{{ k.x }}" y1="0" y2="18"/>{% endfor %}
       {% for b in r.bars %}{% if b.kind == "wired" %}<rect x="{{ b.x }}" y="5" width="{{ b.w }}" height="10" fill="{{ b.color }}" class="wired{{ ' open' if b.open }}"><title>{{ placel(b) }}{{ segnet(b) }}
@@ -65,6 +77,19 @@
   </tbody>
 </table>
 
+{% if sel %}
+<div class="panel devname-sel">
+  {% if sel.dn %}<p>{{ t("dn.current") }}: <strong>{{ sel.dn.name or t("dn.no_name") }}</strong>{% if sel.dn.note %} – {{ sel.dn.note }}{% endif %}
+    <span class="muted small">({{ sel.dn.by or "?" }}, {{ sel.dn.ts | clock("%d.%m.%Y %H:%M") }})</span></p>
+  {% elif sel.unknown %}<p><span class="tag">{{ t("hist.show_unknown") }}</span> <span class="muted small">{{ t("dn.why_unknown") }}</span></p>{% endif %}
+  {% if can_edit %}
+  {{ nameform(sel.mac, (sel.dn.name if sel.dn else sel.name), (sel.dn.note if sel.dn else ""), sel.net) }}
+  {% if sel.dn %}<div class="cmd-out"></div>
+  <form hx-post="{{ base }}/devname/forget" hx-target="previous .cmd-out" hx-confirm="{{ t('dn.forget_confirm') }}">
+    <input type="hidden" name="mac" value="{{ sel.mac }}"><button type="submit" class="secondary">{{ t("dn.forget") }}</button></form>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
 {% if mac %}
 <h3>{{ t("hist.events") }} – {{ (rows[0].name if rows else "") or mac }}</h3>
 <table class="list">

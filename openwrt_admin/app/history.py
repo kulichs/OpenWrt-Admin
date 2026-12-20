@@ -57,8 +57,9 @@ class History:
 
     # ------------------------------------------------------------ zapis
     def observe(self, now: float, clients: list[dict], online_aps: set[str]):
-        """Jedno cteni: clients = [{mac, ap, ifname, ssid, band, signal, connected, kind?, net?, vlan?, ssid_net?, ip?}]
-        ze vsech AP (a switchu / routeru u kabelu), ktera odpovedela; online_aps = jejich jmena."""
+        """Jedno cteni: clients = [{mac, ap, ifname, ssid, band, signal, connected, kind?, net?, vlan?, ssid_net?, ip?, weak?}]
+        ze vsech AP (a switchu / routeru u kabelu), ktera odpovedela; online_aps = jejich jmena.
+        weak = kabel videny jen na portu k jinemu AP / switchi nebo jen v ARP: prodlouzi otevreny usek na kabelu, kde je."""
         if not self.db:
             return
         cur = {}
@@ -83,6 +84,8 @@ class History:
                 began = now - float(c["connected"]) if c.get("connected") is not None else None
                 same = (c["ap"] == ap and (c.get("ifname") or "") == (ifname or "")
                         and (c.get("kind") or "wifi") == (kind or "wifi"))
+                if c.get("weak") and kind == "wired":   # videno jen nad AP / switchem (nebo jen ARP) -> porad tam
+                    same = True
                 if same and (began is None or began <= start + SLACK):   # porad stejne pripojeni (ne nove)
                     sig = c.get("signal")
                     self.db.execute(

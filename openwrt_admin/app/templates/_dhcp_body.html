@@ -78,10 +78,11 @@ rm /etc/config/*.apk-new</pre>
   <form class="filters edit" id="host-add" hx-post="{{ base }}/dhcp/preview" hx-target="previous .cmd-out">
     <input type="hidden" name="op" value="host_add">
     <label>{{ t("col.network") }} <select name="net" onchange="owSuggest(this)">
-      {% for n in nets %}<option value="{{ n }}" data-ip="{{ suggest[n] }}" {{ 'selected' if n == 'lan' }}>{{ n }}</option>{% endfor %}</select></label>
-    <label>{{ t("dhcp.name") }} <input name="name" required maxlength="63" placeholder="nas"></label>
-    <label>MAC <input name="mac" required maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" class="mono"></label>
-    <label>IP <input name="ip" required maxlength="15" class="mono" value="{{ suggest.get('lan') or (suggest.values() | first) or '' }}"></label>
+      {% set pnet = (pre or {}).get("net") if (pre or {}).get("net") in nets else "lan" %}
+      {% for n in nets %}<option value="{{ n }}" data-ip="{{ suggest[n] }}" {{ 'selected' if n == pnet }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>{{ t("dhcp.name") }} <input name="name" required maxlength="63" placeholder="nas" value="{{ (pre or {}).get('hn', '') }}"></label>
+    <label>MAC <input name="mac" required maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" class="mono" value="{{ (pre or {}).get('mac', '') }}"></label>
+    <label>IP <input name="ip" required maxlength="15" class="mono" value="{{ suggest.get(pnet) or (suggest.values() | first) or '' }}"></label>
     <label><input type="checkbox" name="dns" value="1" checked> {{ t("dhcp.dns") }}</label>
     <button type="submit">{{ t("dhcp.add") }}</button>
   </form>
