@@ -132,6 +132,25 @@ def newer_release(release: str, versions: dict) -> str:
     return "%d.%d.%d" % max(newer) if newer else ""
 
 
+BOOT_SLACK = 120  # s; uptime je v celych sekundach a cteni trva -> mala tolerance proti falesnemu "restartu"
+
+
+def updates_stale(u: dict | None, release: str, uptime: int, polled: float) -> bool:
+    """Je vysledek kontroly aktualizaci zastaraly? (cista funkce)
+    u = zaznam z updates.json {"ts", "pkgs", "error", volitelne "release"}; release/uptime/polled = posledni
+    cteni zarizeni (APState.release, .uptime, .updated). Zastaraly, kdyz se od kontroly zmenil firmware
+    (sysupgrade) nebo zarizeni od kontroly nabehlo znovu (boot = polled - uptime je pozdeji nez kontrola).
+    Starsi zaznam bez "release" -> jen podle restartu (sysupgrade vzdy restartuje). Nezname cteni -> False."""
+    if not u or not u.get("ts"):
+        return False
+    old = u.get("release") or ""
+    if old and release and old != release:
+        return True
+    if polled and uptime > 0:
+        return polled - uptime > float(u["ts"]) + BOOT_SLACK
+    return False
+
+
 def fetch_versions(timeout: float = 10.0) -> dict:
     with urllib.request.urlopen(VERSIONS_URL, timeout=timeout) as r:  # noqa: S310 - pevna https adresa
         return json.loads(r.read().decode())

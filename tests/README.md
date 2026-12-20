@@ -23,6 +23,7 @@ Testy běží nad **demo režimem** a nic nespouští na routeru ani AP. Skripty
 | `test_features.py` | záložky podle toho, co router má: parsování sondy (`@@feat`), skryté/viditelné Proxy a WireGuard, + Další jen pro plný přístup, offline drží poslední stav, volba `all_tabs`, Zkontrolovat znovu |
 | `test_adblock.py` | adblock: důvod, proč neblokuje (BusyBox `sort` místo GNU, chyba z logu), parsování `logread`, filtr logu v shellu, demo a stránka Služeb |
 | `test_misc.py` | Markdown v upozorněních, druhá změna během pojistky |
+| `test_updates.py` | zastaralý přehled aktualizací po sysupgrade / restartu, starý `updates.json`, nová verze OpenWrt, demo |
 | `test_consistency.py` | překlady cs/en, volby `config.yaml` × schéma × překlady × DOCS, verze v CHANGELOGu |
 
 Nová funkce = nový test. Formulář s `hx-post` na stránkách v `test_injection.PAGES` se fuzzuje automaticky.

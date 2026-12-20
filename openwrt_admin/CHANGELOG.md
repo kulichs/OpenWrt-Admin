@@ -2,6 +2,13 @@
 
 Each version in English, then Czech. / Každá verze anglicky, pak česky.
 
+## 0.39.2
+- **Updates after sysupgrade:** the update overview no longer shows packages from a check made before the device was flashed or restarted. The result now stores the firmware it was taken on; when the firmware (version or revision) changes, or the device has booted since the check (now − uptime), the result is dropped and a new check runs right away. An older `updates.json` without the firmware field still works (only the restart rule applies). The dashboard tile and package selection use the same rule. A new OpenWrt release is still compared with the firmware installed now, so the installed version is not offered. `updates.json` is written atomically.
+- Verified: tests (firmware change, restart, old format, offline device, a check right after boot, the newer-release rule, dropping and re-checking in the Store, demo). Not yet tried on a real device.
+---
+- **Aktualizace po sysupgrade:** přehled aktualizací už neukazuje balíčky z kontroly před flashnutím nebo restartem zařízení. Výsledek si teď pamatuje firmware, na kterém vznikl; když se firmware (verze nebo revize) změní, nebo zařízení od kontroly znovu naběhlo (teď − uptime), výsledek se zahodí a hned se spustí nová kontrola. Starší `updates.json` bez údaje o firmwaru funguje dál (platí jen pravidlo restartu). Dlaždice na přehledu i výběr balíčků používají stejné pravidlo. Nová verze OpenWrt se dál porovnává s právě nainstalovaným firmwarem, takže se nenabízí verze, která už na zařízení je. `updates.json` se zapisuje atomicky.
+- Ověřeno: testy (změna firmwaru, restart, starý formát, zařízení offline, kontrola hned po startu, pravidlo nové verze, zahození a nová kontrola ve Store, demo). Na skutečném zařízení zatím nevyzkoušeno.
+
 ## 0.39.1
 - **adblock – why it is not blocking:** the Services tab shows the recent adblock messages from `logread` (errors highlighted, expanded when something is wrong) and the last error. It recognises a known cause: `/usr/bin/sort` is BusyBox instead of GNU sort (`coreutils-sort`), usually after a busybox upgrade. adblock 4.5 then fails to prepare every list (`preparation of '…' failed, rc: 2`) and the blocklist stays empty even though downloads work. The panel shows the fix command for the router. Read only, nothing is changed on the device.
 - Verified: tests (log parsing, the cause with and without GNU sort, the log filter run in a shell, the demo and the page). The cause was traced from logs of a real router. The new display was checked in tests and the demo only, not yet on a real router.

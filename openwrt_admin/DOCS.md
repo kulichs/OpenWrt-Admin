@@ -433,6 +433,8 @@ The **History** page shows where devices were connected – over Wi-Fi and by ca
 
 Every `update_check_hours` (default 12) the app runs `apk update` + `apk list --upgradable` (older devices `opkg update` + `opkg list-upgradable`) on each device, one after another. The overview shows the number of packages to update (tile and on every card), the device page lists them with the installed and new version. The **Check for updates** button refreshes the list right away; after **Upgrade packages** it is checked again.
 
+A result from before a firmware change (`sysupgrade`, new version or revision from `ubus call system board`) or before the device last restarted (boot = now − uptime is later than the check) is dropped and a new check runs right away (unless `update_check_hours` is 0). Without this the page would still list packages from the old image.
+
 **Selected packages only:** in the list on the device page tick the packages and press **Upgrade selected** – runs `apk upgrade <packages>` (`opkg upgrade <packages>`); dependencies that need a newer version are upgraded with them. Packages tied to the kernel or base system (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`…) are marked **kernel** and unticked by default – a kmod must match the kernel, they are updated with the whole firmware. **Upgrade packages** in the device actions still upgrades everything. Only the names from the last check are accepted.
 
 **Little overlay space (under 1 MiB, e.g. 8 MB flash devices):** package upgrades are blocked – each new package is stored in full on the overlay next to the version in ROM, it does not fit and may leave packages at different versions (e.g. `hostapd-common` newer than `wpad-basic-mbedtls`, after which apk refuses any installation). Upgrade such devices with a new image (firmware-selector + `sysupgrade`). For one small package the update list offers **Try anyway**. Typical apk / opkg errors (out of space, `unable to select packages … breaks:`) get a plain-language hint below the output.
@@ -1026,6 +1028,8 @@ Stránka **Historie** ukazuje, kde byla zařízení připojená – přes Wi-Fi 
 ### Aktualizace
 
 Každých `update_check_hours` (výchozí 12) spustí aplikace na každém zařízení postupně `apk update` + `apk list --upgradable` (starší zařízení `opkg update` + `opkg list-upgradable`). Přehled ukazuje počet balíčků k aktualizaci (dlaždice a na každé kartě), stránka zařízení je vypíše s nainstalovanou a novou verzí. Tlačítko **Zkontrolovat aktualizace** seznam hned obnoví; po **Upgrade balíčků** se zkontroluje znovu.
+
+Výsledek z doby před změnou firmwaru (`sysupgrade`, jiná verze nebo revize z `ubus call system board`) nebo před posledním restartem zařízení (start = teď − uptime je později než kontrola) se zahodí a hned se spustí nová kontrola (pokud `update_check_hours` není 0). Jinak by stránka dál vypisovala balíčky ze starého image.
 
 **Jen vybrané balíčky:** v seznamu na stránce zařízení zaškrtni balíčky a dej **Aktualizovat vybrané** – spustí `apk upgrade <balíčky>` (`opkg upgrade <balíčky>`); závislosti, které potřebují novější verzi, se aktualizují s nimi. Balíčky svázané s jádrem nebo základem systému (`kmod-…`, `kernel`, `base-files`, `busybox`, `procd`…) mají štítek **jádro** a ve výchozím stavu nejsou zaškrtnuté – kmod musí sedět k jádru, řeší se celým firmwarem. **Upgrade balíčků** v akcích zařízení dál aktualizuje vše. Přijmou se jen jména z poslední kontroly.
 

@@ -143,6 +143,7 @@ class Store:
         # udrzba
         self.known = maint.KnownDevices(KNOWNFILE) if not self.opts.get("demo") else maint.KnownDevices(Path("/nonexistent"))
         self.updates: dict[str, dict] = self._load_json(UPDATESFILE) if not self.opts.get("demo") else {}
+        self.upd_busy: set[str] = set()   # prave bezici kontrola aktualizaci
         self.versions: dict = {}        # https://downloads.openwrt.org/.versions.json
         self.versions_ts = 0.0
         self.ha_lang = ""
@@ -301,7 +302,9 @@ class Store:
                     self.known.data.setdefault(v["mac"], {"first": time.time() - v["ago"][0] * 3600,
                                                           "last": time.time() - v["ago"][1] * 3600})
                 self.versions = {"stable_version": "25.12.3", "oldstable_version": "24.10.6"}
-                self.updates = {a.name: {"ts": time.time() - 3 * 3600, "error": "", "pkgs": pk} for a, pk in zip(
+                # ts mladsi nez boot demo AP (uptime ~2 h), jinak by vysledek byl "zastaraly" (updates_stale)
+                self.updates = {a.name: {"ts": time.time() - 3600, "error": "", "pkgs": pk, "release": a.release}
+                                for a, pk in zip(
                     [*([self.router] if self.router else []), *self.aps],
                     [[{"name": "dnsmasq-full", "old": "2.91-r1", "new": "2.91-r2"}],
                      [{"name": "hostapd-utils", "old": "2025.08.26~1", "new": "2025.08.26~2"},
@@ -341,6 +344,7 @@ class Store:
                     log.warning("Historie klientu: %s", e)
             self._save_seen()
             self._remember_features()
+            self.drop_stale_updates()
             self.last_poll = time.time()
         await self.track_new()
 
@@ -1010,26 +1014,60 @@ class Store:
     def managed(self) -> list[APState]:
         return [d for d in [self.router, *self.aps] if d is not None]
 
+    def fresh_updates(self, d: APState) -> dict:
+        """Vysledek kontroly aktualizaci, jen kdyz neni zastaraly (sysupgrade / restart od kontroly), jinak {}."""
+        u = self.updates.get(d.name) or {}
+        return {} if maint.updates_stale(u, d.release, d.uptime, d.updated) else u
+
     def update_info(self, d: APState) -> dict:
         """Pro sablony: {checked, pkgs, count, error, release}."""
-        u = self.updates.get(d.name) or {}
+        u = self.fresh_updates(d)
         return {"checked": u.get("ts", 0), "pkgs": u.get("pkgs") or [], "count": len(u.get("pkgs") or []),
                 "error": u.get("error", ""), "release": maint.newer_release(d.release, self.versions) if self.versions else ""}
 
     def updates_total(self) -> int:
-        return sum(len((self.updates.get(d.name) or {}).get("pkgs") or []) for d in self.managed())
+        return sum(len(self.fresh_updates(d).get("pkgs") or []) for d in self.managed())
+
+    def drop_stale_updates(self) -> list[str]:
+        """Po cteni: zahodit vysledky kontroly z doby pred sysupgrade / restartem a hned naplanovat novou kontrolu."""
+        if self.opts.get("demo"):
+            return []
+        dropped = [d for d in self.managed() if maint.updates_stale(self.updates.get(d.name), d.release, d.uptime, d.updated)]
+        if not dropped:
+            return []
+        for d in dropped:
+            log.info("Aktualizace %s: vysledek kontroly je starsi nez firmware/restart zarizeni, zahazuji", d.name)
+            self.updates.pop(d.name, None)
+        self.save_updates()
+        if int(self.opts.get("update_check_hours", 12) or 0) > 0:
+            for d in dropped:
+                if d.online and d.name not in self.upd_busy:
+                    asyncio.create_task(self.check_one(d))
+        return [d.name for d in dropped]
 
     def save_updates(self):
         try:
-            UPDATESFILE.write_text(json.dumps(self.updates))
+            tmp = UPDATESFILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.updates))
+            tmp.replace(UPDATESFILE)
         except OSError as e:
             log.warning("Nelze ulozit %s: %s", UPDATESFILE, e)
 
     async def check_one(self, d: APState):
         if self.opts.get("demo"):
             return
-        async with self.ap_lock(d.name):
-            self.updates[d.name] = await maint.check_updates(self.cfg(d.name), self.key, d.pkg or "apk")
+        if d.name in self.upd_busy:
+            return
+        self.upd_busy.add(d.name)
+        try:
+            async with self.ap_lock(d.name):
+                res = await maint.check_updates(self.cfg(d.name), self.key, d.pkg or "apk")
+        finally:
+            self.upd_busy.discard(d.name)
+        # po cteni behem kontroly muze byt APState novy objekt; offline cteni ma release prazdny
+        cur = next((x for x in self.managed() if x.name == d.name), d)
+        res["release"] = cur.release or d.release   # firmware v dobe kontroly (maint.updates_stale)
+        self.updates[d.name] = res
         self.save_updates()
         log.info("Aktualizace %s: %d balicku%s", d.name, len(self.updates[d.name]["pkgs"]),
                  f" ({self.updates[d.name]['error']})" if self.updates[d.name]["error"] else "")
@@ -3696,7 +3734,8 @@ async def ap_pkg_update(request: Request, name: str):
     async def fn(cfg, key, ap, t):
         r = await actions.pkg_update(cfg, key, ap.pkg or "apk", t)
         if r.ok:  # vysledek rucni kontroly = i prehled aktualizaci
-            store.updates[ap.name] = {"ts": time.time(), "pkgs": maint.parse_upgradable(r.output), "error": ""}
+            store.updates[ap.name] = {"ts": time.time(), "pkgs": maint.parse_upgradable(r.output), "error": "",
+                                      "release": ap.release}
             store.save_updates()
         return r
     return await ap_action(request, name, t("ap.check_updates"), fn,
@@ -3717,7 +3756,7 @@ async def ap_pkg_upgrade(request: Request, name: str):
         return result(request, t("ap.upgrade"), actions.Result(False, t("upd.err_low_space", size=fmt_bytes(dev.overlay_avail))))
     if wanted or form.get("selected") == "1":
         ap = store.ap(name)
-        only = maint.select_pkgs(wanted, (store.updates.get(ap.name) or {}).get("pkgs") or [])
+        only = maint.select_pkgs(wanted, store.fresh_updates(ap).get("pkgs") or [])
         if not only:
             require_htmx(request)
             return result(request, t("upd.upgrade_selected"), actions.Result(False, t("upd.err_none")))
